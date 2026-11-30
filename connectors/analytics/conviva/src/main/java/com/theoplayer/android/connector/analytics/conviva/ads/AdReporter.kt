@@ -404,7 +404,8 @@ class AdReporter(
         convivaHandler.maybeReportPlaybackRequested()
 
         val breakToReport = ad?.adBreak ?: player.ads.currentAdBreak
-            ?: findNearestScheduledAdBreak(player)
+            // An error after content ended belongs to a post-roll, not a nearby scheduled break.
+            ?: if (player.isEnded) null else findNearestScheduledAdBreak(player)
         val position = breakToReport?.let { calculateCurrentAdBreakPosition(it) }
             ?: calculateFallbackAdBreakPosition(player)
         adBreakCounter++

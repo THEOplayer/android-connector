@@ -348,6 +348,27 @@ class AdReporterTest {
     }
 
     @Test
+    fun adErrorAfterContentEnded_ignoresScheduledBreaks() {
+        // After content ended the failure belongs to a post-roll, not to a mid-roll
+        // that is still scheduled (e.g. one the viewer seeked past).
+        val imaBreak = adBreak(30)
+        ads.scheduled = listOf(mock { on { adBreak } doReturn imaBreak })
+        whenever(player.currentTime).thenReturn(40.0)
+        whenever(player.isEnded).thenReturn(true)
+        fireAdError(null, "VAST timeout")
+        inOrder(videoAnalytics, adAnalytics).apply {
+            verify(videoAnalytics).reportAdBreakStarted(
+                eq(ConvivaSdkConstants.AdPlayer.CONTENT),
+                eq(ConvivaSdkConstants.AdType.CLIENT_SIDE),
+                eq(fallbackPodInfo("POSTROLL", 1))
+            )
+            verify(adAnalytics).setAdInfo(eq(expectedErrorAdInfo(position = "Post-roll")))
+            verify(adAnalytics).reportAdFailed("VAST timeout")
+            verify(videoAnalytics).reportAdBreakEnded()
+        }
+    }
+
+    @Test
     fun genericAndImaErrorForOneFailure_reportsOneSequence() {
         // The SDK forwards one IMA failure as GoogleImaAdEventType.AD_BREAK_FETCH_ERROR,
         // GoogleImaAdEventType.AD_ERROR and a generic AdsEventTypes.AD_ERROR; only the
