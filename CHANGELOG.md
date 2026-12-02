@@ -17,6 +17,8 @@
 
 ### Conviva
 
+* 🐛 Fixed an issue where ad breaks that failed before any ad started were reported to Conviva without an ad position, and failed OptiView Ads breaks were reported as Client Side. ([#121](https://github.com/THEOplayer/android-connector/pull/121))
+
 ### Lens
 
 * 🚀 Added the OptiView Lens connector (`com.theoplayer.android-connector:lens`), which reports THEOplayer playback to [OptiView Lens](https://github.com/Dolby-OptiView/optiview-lens-sdk) as CMCD sessions. ([#114](https://github.com/THEOplayer/android-connector/pull/114))
