@@ -34,7 +34,7 @@ class LensConnector @JvmOverloads constructor(
      * Lens in your own namespace with that player, and your events share the player's session; another SDK that reports
      * this player to Lens joins the same way.
      */
-    val adapter: LensPlayerAdapter = THEOplayerLensAdapter(theoplayerView, configuration.contentIdProvider)
+    val adapter: LensPlayerAdapter = THEOplayerLensAdapter(theoplayerView, configuration.strict, configuration.contentIdProvider)
 
     /** The Lens handle the connector joined with, in the `theoplayer` namespace. Use it to set consent or flush. */
     val handle: LensHandle =

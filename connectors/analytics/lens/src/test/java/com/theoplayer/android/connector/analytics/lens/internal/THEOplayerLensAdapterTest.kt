@@ -14,6 +14,8 @@ import com.theoplayer.android.api.event.player.ErrorEvent
 import com.theoplayer.android.api.event.player.PlayerEventTypes
 import com.theoplayer.android.api.event.player.PresentationModeChange
 import com.theoplayer.android.api.event.track.mediatrack.video.list.VideoTrackListEventTypes
+import com.theoplayer.android.api.latency.LatencyConfiguration
+import com.theoplayer.android.api.latency.SourceLatencyConfiguration
 import com.theoplayer.android.api.player.PresentationMode
 import com.theoplayer.android.api.player.track.mediatrack.quality.AudioQuality
 import com.theoplayer.android.api.player.track.mediatrack.quality.VideoQuality
@@ -136,6 +138,35 @@ class THEOplayerLensAdapterTest {
     }
 
     @Test
+    fun sourceChange_keepsTheDefaultContentIdWhenTheProviderThrows() {
+        adapter = THEOplayerLensAdapter(view) { error("provider bug") }
+        subscribe()
+
+        setSource(SourceDescription(listOf(TypedSource("", type = SourceType.HLS, ssai = GoogleDaiLiveConfiguration.Builder("", "asset-key").build()))))
+
+        assertEquals("asset-key", facts.filterIsInstance<LensPlayerFact.Source>().single().source?.contentId)
+    }
+
+    @Test(expected = IllegalStateException::class)
+    fun sourceChange_rethrowsAProviderErrorWhenStrict() {
+        adapter = THEOplayerLensAdapter(view, strict = true) { error("provider bug") }
+        subscribe()
+
+        setSource(SourceDescription(listOf(TypedSource("https://cdn.example.com/a.m3u8"))))
+    }
+
+    @Test
+    fun subscribe_afterTheSourceIsSet_reportsTheSourceThePlayerChose() {
+        val description = SourceDescription(listOf(TypedSource("https://primary.example.com/a.m3u8"), TypedSource("https://backup.example.com/a.m3u8")))
+        whenever(player.source).thenReturn(description)
+        whenever(player.currentSource).thenReturn(description.sources[1])
+
+        subscribe()
+
+        assertEquals("https://backup.example.com/a.m3u8", (facts.single() as LensPlayerFact.Initial).source?.url)
+    }
+
+    @Test
     fun currentSourceChange_onAFallbackKeepsTheSession() {
         val primary = TypedSource("https://primary.example.com/a.m3u8")
         val description = SourceDescription(listOf(primary, TypedSource("https://backup.example.com/a.m3u8")))
@@ -203,11 +234,19 @@ class THEOplayerLensAdapterTest {
     }
 
     @Test
-    fun lowLatency_followsTheSourceFlagOrItsType() {
+    fun lowLatency_followsTheSourceFlagItsTypeOrATargetLatencyOfAtMostSixSeconds() {
         subscribe()
         val lowLatency = listOf(
             TypedSource("https://cdn.example.com/ll.m3u8", lowLatency = true),
             TypedSource("https://cdn.example.com/hesp.json", type = SourceType.HESP),
+            TypedSource("https://cdn.example.com/a.m3u8", latencyConfiguration = LatencyConfiguration(targetOffset = 6.0)),
+            TypedSource("https://cdn.example.com/a.m3u8", sourceLatencyConfiguration = SourceLatencyConfiguration(targetOffset = 3.0)),
+            TypedSource("https://cdn.example.com/a.m3u8", latencyConfiguration = LatencyConfiguration(targetOffset = 10.0)),
+            TypedSource(
+                "https://cdn.example.com/a.m3u8",
+                latencyConfiguration = LatencyConfiguration(targetOffset = 3.0),
+                sourceLatencyConfiguration = SourceLatencyConfiguration(targetOffset = 10.0),
+            ),
             TheoLiveSource(src = "channel-id"),
             TypedSource("https://cdn.example.com/a.m3u8"),
         ).map { typed ->
@@ -215,7 +254,7 @@ class THEOplayerLensAdapterTest {
             (facts.last() as LensPlayerFact.Source).properties.lowLatency
         }
 
-        assertEquals(listOf(true, true, null, null), lowLatency)
+        assertEquals(listOf(true, true, true, true, null, null, null, null), lowLatency)
     }
 
     @Test

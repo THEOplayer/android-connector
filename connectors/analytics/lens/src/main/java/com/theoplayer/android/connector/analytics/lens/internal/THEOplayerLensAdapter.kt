@@ -1,6 +1,7 @@
 package com.theoplayer.android.connector.analytics.lens.internal
 
 import android.os.Handler
+import android.util.Log
 import android.os.Looper
 import com.dolby.optiview.lens.LensBufferedRanges
 import com.dolby.optiview.lens.LensPlayerAdapter
@@ -43,10 +44,15 @@ import com.theoplayer.android.api.timerange.TimeRanges
 import com.theoplayer.android.connector.analytics.lens.ContentIdProvider
 import java.util.concurrent.Executor
 
+private const val TAG = "THEOplayerLensAdapter"
+
 private val TEXT_KINDS = setOf("subtitles", "captions")
 
 /** HESP and Millicast are low-latency by nature; a THEOlive channel can be regular HLS, LL-HLS or HESP. */
 private val LOW_LATENCY_TYPES = setOf(SourceType.HESP, SourceType.MILLICAST)
+
+/** The largest target latency, in seconds, that still counts as low latency. */
+private const val LOW_LATENCY_MAX_TARGET_OFFSET = 6.0
 
 private fun TimeRanges.toLens(): List<LensTimeRange> = (0 until length()).map { LensTimeRange(getStart(it), getEnd(it)) }
 
@@ -70,9 +76,13 @@ private fun daiContentId(source: TypedSource?): String? =
         else -> null
     }
 
-private fun isLowLatency(source: TypedSource?): Boolean =
-    source != null &&
-        (source.lowLatency == true || source.latencyConfiguration != null || source.type in LOW_LATENCY_TYPES)
+private fun isLowLatency(source: TypedSource?): Boolean {
+    if (source == null) return false
+    // `sourceLatencyConfiguration` is new in THEOplayer 11.15.0 and takes precedence.
+    val targetOffset = ifAvailable { source.sourceLatencyConfiguration?.targetOffset } ?: source.latencyConfiguration?.targetOffset
+    return source.lowLatency == true || source.type in LOW_LATENCY_TYPES ||
+        (targetOffset != null && targetOffset <= LOW_LATENCY_MAX_TARGET_OFFSET)
+}
 
 private fun errorFact(error: THEOplayerException): LensPlayerFact.Error {
     val cause = error.cause?.message
@@ -85,6 +95,7 @@ private fun errorFact(error: THEOplayerException): LensPlayerFact.Error {
  */
 internal class THEOplayerLensAdapter(
     private val playerView: THEOplayerView,
+    private val strict: Boolean = false,
     private val contentIdProvider: ContentIdProvider? = null,
 ) : LensPlayerAdapter {
     private val player: Player = playerView.player
@@ -101,10 +112,10 @@ internal class THEOplayerLensAdapter(
     private val trackDetachers = mutableListOf<() -> Unit>()
     private var destroyed = false
 
-    /** The description of the last `sourcechange`; `player.source` stays null until the player has finished setting it. */
+    /** The description of the last `sourcechange`; `player.source` reads null while the player sets a new source. */
     private var description: SourceDescription? = null
 
-    /** The source THEOplayer chose from the description; `Player.currentSource` is not in every supported version. */
+    /** The source THEOplayer chose from the description; `Player.currentSource` is new in THEOplayer 11.10.0. */
     private var chosen: TypedSource? = null
     private var source: LensPlayerSource? = null
     private var playRequested = false
@@ -171,7 +182,7 @@ internal class THEOplayerLensAdapter(
         val current = currentTypedSource()
         return LensPlayerSource(
             url = current?.src.orNull(),
-            contentId = contentIdProvider?.contentId(description)?.ifEmpty { null } ?: daiContentId(current),
+            contentId = providedContentId(description)?.ifEmpty { null } ?: daiContentId(current),
             mimeType = current?.type?.mimeType,
             autoplay = player.isAutoplay,
             preload =
@@ -183,6 +194,15 @@ internal class THEOplayerLensAdapter(
                 },
         )
     }
+
+    private fun providedContentId(description: SourceDescription): String? =
+        try {
+            contentIdProvider?.contentId(description)
+        } catch (e: Exception) {
+            if (strict) throw e
+            Log.w(TAG, "ContentIdProvider failed; reporting the default content ID", e)
+            null
+        }
 
     private fun tracks(): List<LensTrack>? {
         val hls = isHls(currentTypedSource())
@@ -261,7 +281,7 @@ internal class THEOplayerLensAdapter(
     }
 
     /**
-     * `player.source` turns null as soon as the app sets another source, until the player has loaded it: the events
+     * `player.source` turns null as soon as the app sets another source, until the player has set it: the events
      * before `sourcechange`, such as the old source's teardown or a license error, no longer belong to the old one.
      */
     private fun syncSource() {
@@ -323,6 +343,7 @@ internal class THEOplayerLensAdapter(
 
     private fun attach() {
         description = player.source
+        chosen = ifAvailable { player.currentSource }
         source = lensSource()
         presentationMode = playerView.presentationMode
         player.listen(PlayerEventTypes.PLAY) { onPlay() }
