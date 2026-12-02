@@ -4,21 +4,12 @@ import com.theoplayer.android.api.player.Player
 
 /**
  * THEOplayer's `player.cmcd.lensSessionId`, which links the player's own CMCD reporting to the Lens session (`lsid`).
- * Reached by reflection: THEOplayer versions before `Player.getCmcd()` don't have it, and then this does nothing.
+ * THEOplayer versions before 11.16.0 don't have it, and then this does nothing.
  */
 internal class CmcdSessionLink(player: Player) {
-    private val setLensSessionId: ((String?) -> Unit)? =
-        try {
-            val getCmcd = player.javaClass.getMethod("getCmcd")
-            val setter = getCmcd.returnType.getMethod("setLensSessionId", String::class.java)
-            val cmcd = getCmcd.invoke(player)
-            val link: (String?) -> Unit = { sessionId -> setter.invoke(cmcd, sessionId) }
-            link
-        } catch (_: NoSuchMethodException) {
-            null
-        }
+    private val cmcd = ifAvailable { player.cmcd }
 
     fun set(sessionId: String?) {
-        setLensSessionId?.invoke(sessionId)
+        cmcd?.lensSessionId = sessionId
     }
 }

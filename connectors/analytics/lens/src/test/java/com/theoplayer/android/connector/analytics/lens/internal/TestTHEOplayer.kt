@@ -2,6 +2,7 @@ package com.theoplayer.android.connector.analytics.lens.internal
 
 import com.theoplayer.android.api.THEOplayerView
 import com.theoplayer.android.api.abr.Abr
+import com.theoplayer.android.api.cmcd.Cmcd
 import com.theoplayer.android.api.event.Event
 import com.theoplayer.android.api.event.EventDispatcher
 import com.theoplayer.android.api.event.EventListener
@@ -25,6 +26,7 @@ import com.theoplayer.android.api.timerange.TimeRanges
 import org.mockito.kotlin.any
 import org.mockito.kotlin.doAnswer
 import org.mockito.kotlin.doReturn
+import org.mockito.kotlin.doThrow
 import org.mockito.kotlin.mock
 import org.mockito.kotlin.whenever
 import org.robolectric.RuntimeEnvironment
@@ -59,23 +61,13 @@ internal fun <Q : Quality> qualityList(vararg items: Q): QualityList<Q> = mock {
 private fun <Q : Quality> mediaTrackList(dispatchers: Dispatchers, items: () -> List<MediaTrack<Q>>): MediaTrackList<Q> =
     mock<MediaTrackList<Q>> { on { iterator() } doAnswer { items().toMutableList().iterator() } }.also { dispatchers.attach(it) }
 
-/** The shape of THEOplayer's `Cmcd`, which the THEOplayer the connector compiles against does not have yet. */
-internal interface TestCmcd {
-    var lensSessionId: String?
-}
-
-/** A THEOplayer `Player` with `getCmcd()`, as newer THEOplayer versions have it. */
-internal interface PlayerWithCmcd : Player {
-    fun getCmcd(): TestCmcd
-}
-
-/** A mocked THEOplayer view and player, idle and without a source; [withCmcd] gives the player `getCmcd()`. */
+/** A mocked THEOplayer view and player, idle and without a source; without [withCmcd], the player predates `getCmcd()`. */
 internal class TestTHEOplayer(withCmcd: Boolean = true) {
     val dispatchers = Dispatchers()
-    val cmcd = object : TestCmcd {
+    val cmcd = object : Cmcd {
         override var lensSessionId: String? = null
     }
-    val player: Player = if (withCmcd) mock<PlayerWithCmcd>().also { doReturn(cmcd).whenever(it).getCmcd() } else mock()
+    val player: Player = mock()
     val view: THEOplayerView = mock()
 
     var video = emptyList<MediaTrack<VideoQuality>>()
@@ -83,6 +75,7 @@ internal class TestTHEOplayer(withCmcd: Boolean = true) {
 
     init {
         dispatchers.attach(player)
+        if (withCmcd) doReturn(cmcd).whenever(player).cmcd else doThrow(NoSuchMethodError()).whenever(player).cmcd
         whenever(view.player).thenReturn(player)
         whenever(view.version).thenReturn("11.15.0")
         whenever(view.presentationMode).thenReturn(PresentationMode.INLINE)
