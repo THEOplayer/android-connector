@@ -115,6 +115,9 @@ internal class THEOplayerLensAdapter(
     /** The description of the last `sourcechange`; `player.source` reads null while the player sets a new source. */
     private var description: SourceDescription? = null
 
+    /** The source `attach()` found; its `sourcechange` may still be on its way, as THEOplayer posts its events. */
+    private var attachedDescription: SourceDescription? = null
+
     /** The source THEOplayer chose from the description; `Player.currentSource` is new in THEOplayer 11.10.0. */
     private var chosen: TypedSource? = null
     private var source: LensPlayerSource? = null
@@ -343,6 +346,7 @@ internal class THEOplayerLensAdapter(
 
     private fun attach() {
         description = player.source
+        attachedDescription = description
         chosen = ifAvailable { player.currentSource }
         source = lensSource()
         presentationMode = playerView.presentationMode
@@ -361,6 +365,9 @@ internal class THEOplayerLensAdapter(
         player.listen(PlayerEventTypes.ENDED) { fact(LensPlayerFact.Ended) }
         player.listen(PlayerEventTypes.ERROR) { fact(errorFact(it.errorObject)) }
         player.listen(PlayerEventTypes.SOURCECHANGE) {
+            val attached = attachedDescription
+            attachedDescription = null
+            if (attached != null && it.source == attached) return@listen
             description = it.source
             announce(continuation = false)
         }

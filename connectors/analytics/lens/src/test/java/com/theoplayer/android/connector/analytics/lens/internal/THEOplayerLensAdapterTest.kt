@@ -13,6 +13,7 @@ import com.theoplayer.android.api.event.player.CurrentSourceChangeEvent
 import com.theoplayer.android.api.event.player.ErrorEvent
 import com.theoplayer.android.api.event.player.PlayerEventTypes
 import com.theoplayer.android.api.event.player.PresentationModeChange
+import com.theoplayer.android.api.event.player.SourceChangeEvent
 import com.theoplayer.android.api.event.track.mediatrack.video.list.VideoTrackListEventTypes
 import com.theoplayer.android.api.latency.LatencyConfiguration
 import com.theoplayer.android.api.latency.SourceLatencyConfiguration
@@ -164,6 +165,31 @@ class THEOplayerLensAdapterTest {
         subscribe()
 
         assertEquals("https://backup.example.com/a.m3u8", (facts.single() as LensPlayerFact.Initial).source?.url)
+    }
+
+    @Test
+    fun sourceChange_ofTheSourceFoundAtSubscribe_isNotANewSource() {
+        val description = SourceDescription(listOf(TypedSource("https://cdn.example.com/a.m3u8")))
+        whenever(player.source).thenReturn(description)
+        subscribe()
+
+        dispatchers.fire(PlayerEventTypes.SOURCECHANGE, mock<SourceChangeEvent> { on { source } doReturn description })
+
+        assertEquals(listOf<Class<*>>(LensPlayerFact.Initial::class.java), facts.map { it.javaClass })
+
+        setSource(description)
+
+        assertEquals("https://cdn.example.com/a.m3u8", facts.filterIsInstance<LensPlayerFact.Source>().single().source?.url)
+    }
+
+    @Test
+    fun sourceChange_ofAnotherSourceThanTheOneFoundAtSubscribe_isANewSource() {
+        whenever(player.source).thenReturn(SourceDescription(listOf(TypedSource("https://cdn.example.com/a.m3u8"))))
+        subscribe()
+
+        setSource(SourceDescription(listOf(TypedSource("https://cdn.example.com/b.m3u8"))))
+
+        assertEquals("https://cdn.example.com/b.m3u8", facts.filterIsInstance<LensPlayerFact.Source>().single().source?.url)
     }
 
     @Test
