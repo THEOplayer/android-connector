@@ -13,10 +13,11 @@ internal class FakeAds(dispatcher: TestEventDispatcher<AdEvent<*>>) :
     Ads, EventDispatcher<AdEvent<*>> by dispatcher {
     var playing = false
     var breakInProgress: AdBreak? = null
+    var scheduled: List<Ad> = emptyList()
     override fun isPlaying() = playing
     override fun getCurrentAds(): List<Ad> = emptyList()
     override fun getCurrentAdBreak(): AdBreak? = breakInProgress
-    override fun getScheduledAds(): List<Ad> = emptyList()
+    override fun getScheduledAds(): List<Ad> = scheduled
     override fun schedule(desc: AdDescription) {}
     override fun skip() {}
     override fun getOmid(): Omid = throw UnsupportedOperationException()
