@@ -20,6 +20,9 @@ android {
         // Where the demo sends its Lens reports, e.g. -PlensReceiverUrl=http://localhost:8787/lens
         val lensReceiverUrl = providers.gradleProperty("lensReceiverUrl").getOrElse("")
         buildConfigField("String", "LENS_RECEIVER_URL", "\"$lensReceiverUrl\"")
+        // Send the Lens reports to the Lens staging backend too, with -PlensStaging=true
+        val lensStaging = providers.gradleProperty("lensStaging").getOrElse("false").toBoolean()
+        buildConfigField("boolean", "LENS_STAGING", "$lensStaging")
     }
 
     buildTypes {

@@ -1,8 +1,6 @@
 package com.theoplayer.android.connector
 
-import android.content.Intent
 import android.os.Bundle
-import android.os.Handler
 import android.util.Log
 import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
@@ -62,7 +60,6 @@ import com.theoplayer.android.connector.analytics.lens.LensConfiguration
 import com.theoplayer.android.connector.analytics.lens.LensConnector
 import com.theoplayer.android.connector.analytics.nielsen.NielsenConnector
 import com.theoplayer.android.connector.lens.LENS_CONTENT_ID
-import com.theoplayer.android.connector.lens.LensDemoSettings
 import com.theoplayer.android.connector.lens.LensPanel
 import com.theoplayer.android.connector.lens.LensReportReceiver
 import com.theoplayer.android.connector.lens.LensScenario
@@ -114,8 +111,6 @@ class MainActivity : ComponentActivity() {
                     theoplayerView,
                     nielsenConnector,
                     lensReceiver,
-                    lensSettings = LensDemoSettings.load(this),
-                    onLensSettingsChange = ::applyLensSettings
                 )
             }
         }
@@ -155,31 +150,15 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun setupLens() {
-        // Lens locks its backend at the first join and its destinations at the join: the demo restarts to apply settings.
-        val settings = LensDemoSettings.load(this)
-        if (settings.sendToStaging) {
-            LensDev.enableDevelopmentBackend()
-        } else {
-            Lens.configure(LensConfigureOptions(LensBackend.DISABLED))
-        }
+        if (BuildConfig.LENS_STAGING) LensDev.enableDevelopmentBackend() else Lens.configure(LensConfigureOptions(LensBackend.DISABLED))
         // The in-app receiver shows what Lens sends; -PlensReceiverUrl adds a receiver of your own.
         lensReceiver = LensReportReceiver()
         val destinations = listOfNotNull(lensReceiver.url, BuildConfig.LENS_RECEIVER_URL.takeIf { it.isNotEmpty() })
-            .map { LensDestination(it, format = LensFormat.JSON, heartbeat = true) } + listOfNotNull(settings.destination)
+            .map { LensDestination(it, format = LensFormat.JSON, heartbeat = true) }
         lensConnector = LensConnector(
             theoplayerView,
             LensConfiguration(destinations, contentIdProvider = { it.metadata?.get(LENS_CONTENT_ID) as? String })
         )
-    }
-
-    private fun applyLensSettings(settings: LensDemoSettings) {
-        settings.save(this)
-        lensConnector.destroy()
-        // Give Lens a moment to send the session's last report before restarting.
-        Handler(mainLooper).postDelayed({
-            startActivity(Intent.makeRestartActivityTask(componentName))
-            Runtime.getRuntime().exit(0)
-        }, 1_000)
     }
 
     override fun onDestroy() {
@@ -334,8 +313,6 @@ fun MainContent(
     theoplayerView: THEOplayerView,
     nielsenConnector: NielsenConnector,
     lensReceiver: LensReportReceiver,
-    lensSettings: LensDemoSettings,
-    onLensSettingsChange: (LensDemoSettings) -> Unit,
 ) {
     val player = rememberPlayer(theoplayerView)
     var source by rememberSaveable(stateSaver = SourceSaver) { mutableStateOf(sources.first()) }
@@ -393,8 +370,6 @@ fun MainContent(
                 )
                 LensPanel(
                     reports = lensReceiver.reports,
-                    settings = lensSettings,
-                    onSettingsChange = onLensSettingsChange,
                     scenarioStatus = scenarioStatus,
                     scenarioRunning = scenarioJob != null,
                     onRunScenario = {
