@@ -28,7 +28,9 @@ Gradle resolves one copy of the Lens SDK, shared with any other SDK in your app 
 
 ### Setting up the Lens Connector
 
-Create one connector per player:
+Create one connector per player, before setting a source, and keep it for the player's lifetime. Lens keeps a session
+open after `ended` until the next source or the player's destroy, so a connector created and destroyed for each
+playback misses the session's last report.
 
 ```kotlin
 val theoplayerView: THEOplayerView
@@ -58,7 +60,8 @@ A destination that filters on namespaces must list them to receive them.
 
 Lens derives the content ID (`cid`) from the source URL, and the connector names a Google DAI source by its asset key,
 or its content source ID and video ID. To report your own, or to report other sources without a URL, return it from a
-`ContentIdProvider`:
+`ContentIdProvider`. Return null or an empty string to keep the default. If the provider throws, the connector logs it
+and reports the default, unless `strict` is set:
 
 ```kotlin
 lensConnector = LensConnector(
@@ -83,7 +86,7 @@ lens.emitCustom("chapterStart", LensPayload(custom = mapOf("chapter" to 3)))
 
 ### THEOplayer's own CMCD reporting
 
-On THEOplayer versions with `player.cmcd`, the connector keeps `player.cmcd.lensSessionId` equal to the Lens session
+On THEOplayer 11.16.0 and later, the connector keeps `player.cmcd.lensSessionId` equal to the Lens session
 ID, so the player's own CMCD reports carry it as `lsid` and the backend can link them to the Lens session. It clears it
 when destroyed. On older versions, the connector reports to Lens without this link.
 
@@ -100,10 +103,6 @@ lensConnector.destroy()
 The [demo app](../../../app) reports to Lens through this connector. Its Lens panel shows every report Lens sends,
 received in the app itself, and offers:
 
-- **Send to staging**: also sends the reports to the OptiView staging ingest, through `com.dolby.optiview:lens-sdk-dev`.
-  Lens locks its backend at the first join, so switching restarts the app. Off, the OptiView backend is disabled.
-- **Destination**: also sends the reports to an endpoint of your own, such as a test CMCD endpoint, in CMCD
-  (`application/cmcd`) or JSON. Saving restarts the app. The demo allows plain HTTP for such test endpoints.
 - **Run scenario**: plays the scenario the Lens connector demos share across platforms, so their reports can be
   compared in the backend. The source reports the content ID `lens-connector-demo-scenario`:
   1. Load Big Buck Bunny (`https://cdn.theoplayer.com/video/big_buck_bunny/big_buck_bunny.m3u8`)
@@ -121,8 +120,10 @@ received in the app itself, and offers:
   Picture-in-picture is Android's system one, with the player in THEOplayer's PiP activity: Android has no in-app
   picture-in-picture, where the web demo uses the player's in-page one.
 
-To also send the reports to a receiver on your machine, build with `-PlensReceiverUrl=http://localhost:8787/lens` and
-run `adb reverse tcp:8787 tcp:8787`.
+The demo disables the OptiView backend. To also send the reports to the OptiView staging ingest, through
+`com.dolby.optiview:lens-sdk-dev`, build with `-PlensStaging=true`. To also send them to a receiver on your machine,
+build with `-PlensReceiverUrl=http://localhost:8787/lens` and run `adb reverse tcp:8787 tcp:8787`; the demo allows
+plain HTTP for such test endpoints.
 
 ## Limitations
 
