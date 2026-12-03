@@ -367,34 +367,6 @@ class THEOplayerLensAdapterTest {
     }
 
     @Test
-    fun subscribe_withPlayAlreadyRequestedBeforeMedia_reportsAFreshStart() {
-        whenever(player.source).thenReturn(SourceDescription(listOf(TypedSource("https://cdn.example.com/a.m3u8", type = SourceType.HLS))))
-        whenever(player.isPaused).thenReturn(false)
-        whenever(player.currentTime).thenReturn(0.0)
-
-        subscribe()
-
-        assertEquals(3, facts.size)
-        assertNull((facts[0] as LensPlayerFact.Initial).source)
-        val source = facts[1] as LensPlayerFact.Source
-        assertEquals("https://cdn.example.com/a.m3u8", source.source?.url)
-        assertEquals(false, source.continuation)
-        assertEquals(LensPlayerFact.Play, facts[2])
-    }
-
-    @Test
-    fun subscribe_withPlaybackAlreadyUnderWay_reportsALateAttach() {
-        whenever(player.source).thenReturn(SourceDescription(listOf(TypedSource("https://cdn.example.com/a.m3u8", type = SourceType.HLS))))
-        whenever(player.isPaused).thenReturn(false)
-        whenever(player.currentTime).thenReturn(5.0)
-
-        subscribe()
-
-        val initial = facts.single() as LensPlayerFact.Initial
-        assertEquals("https://cdn.example.com/a.m3u8", initial.source?.url)
-    }
-
-    @Test
     fun snapshot_holdsBackThroughputOnNewSourceUntilMediaIsBuffered() {
         val metrics = mock<com.theoplayer.android.api.metrics.Metrics> {
             on { currentBandwidthEstimate } doReturn 5_000_000.0

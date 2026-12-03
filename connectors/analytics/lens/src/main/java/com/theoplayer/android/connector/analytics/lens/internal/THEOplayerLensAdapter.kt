@@ -131,21 +131,7 @@ internal class THEOplayerLensAdapter(
         if (listeners.isEmpty() && !destroyed) attach()
         listeners += listener
         lastProperties = properties()
-        val initialSource = source
-        val startingFresh =
-            initialSource != null &&
-                !player.isPaused &&
-                !player.isEnded &&
-                player.currentTime == 0.0 &&
-                lastProperties.hasMediaData != true
-        if (startingFresh) {
-            listener.onFact(LensPlayerFact.Initial(null, lastProperties))
-            listener.onFact(LensPlayerFact.Source(initialSource, lastProperties, continuation = false))
-            playRequested = true
-            listener.onFact(LensPlayerFact.Play)
-        } else {
-            listener.onFact(LensPlayerFact.Initial(initialSource, lastProperties))
-        }
+        listener.onFact(LensPlayerFact.Initial(source, lastProperties))
         return AutoCloseable {
             if (listeners.remove(listener) && listeners.isEmpty()) detach()
         }
