@@ -122,6 +122,7 @@ internal class THEOplayerLensAdapter(
     private var chosen: TypedSource? = null
     private var source: LensPlayerSource? = null
     private var playRequested = false
+    private var sourceHasMedia = false
     private var presentationMode = PresentationMode.INLINE
     private var lastProperties = LensPlayerProperties()
     private var lastSnapshot = LensPlayerSnapshot(currentTime = 0.0, paused = true, ended = false)
@@ -130,16 +131,36 @@ internal class THEOplayerLensAdapter(
         if (listeners.isEmpty() && !destroyed) attach()
         listeners += listener
         lastProperties = properties()
-        listener.onFact(LensPlayerFact.Initial(source, lastProperties))
+        val initialSource = source
+        val startingFresh =
+            initialSource != null &&
+                !player.isPaused &&
+                !player.isEnded &&
+                player.currentTime == 0.0 &&
+                lastProperties.hasMediaData != true
+        if (startingFresh) {
+            listener.onFact(LensPlayerFact.Initial(null, lastProperties))
+            listener.onFact(LensPlayerFact.Source(initialSource, lastProperties, continuation = false))
+            playRequested = true
+            listener.onFact(LensPlayerFact.Play)
+        } else {
+            listener.onFact(LensPlayerFact.Initial(initialSource, lastProperties))
+        }
         return AutoCloseable {
             if (listeners.remove(listener) && listeners.isEmpty()) detach()
         }
+    }
+
+    private fun hasBufferedMedia(): Boolean {
+        val buffered = player.buffered
+        return (0 until buffered.length()).any { buffered.getEnd(it) > buffered.getStart(it) }
     }
 
     override fun snapshot(): LensPlayerSnapshot {
         if (destroyed) return lastSnapshot
         try {
             val loaded = description != null
+            if (loaded && !sourceHasMedia && hasBufferedMedia()) sourceHasMedia = true
             val metrics = player.metrics
             val density = playerView.resources.displayMetrics.density
             lastSnapshot =
@@ -151,7 +172,7 @@ internal class THEOplayerLensAdapter(
                     duration = player.duration.takeIf { loaded && !it.isNaN() },
                     seekable = if (loaded) player.seekable.toLens() else null,
                     buffered = if (loaded) listOf(LensBufferedRanges(player.buffered.toLens())) else null,
-                    measuredThroughput = metrics?.currentBandwidthEstimate?.positive()?.toLong(),
+                    measuredThroughput = if (loaded && sourceHasMedia) metrics?.currentBandwidthEstimate?.positive()?.toLong() else null,
                     droppedFrames = if (loaded) metrics?.droppedVideoFrames else null,
                     viewWidth = (playerView.width / density).toInt().positive(),
                     viewHeight = (playerView.height / density).toInt().positive(),
@@ -264,13 +285,14 @@ internal class THEOplayerLensAdapter(
         val loaded = description != null
         val duration = player.duration
         val live = if (loaded && !duration.isNaN()) duration.isInfinite() else null
-        val buffered = player.buffered
+        val hasMedia = if (loaded) hasBufferedMedia() else null
+        if (hasMedia == true) sourceHasMedia = true
         return LensPlayerProperties(
             live = live,
             lowLatency = if (isLowLatency(currentTypedSource())) true else null,
             tracks = if (loaded && withTracks) tracks() else null,
             targetBuffer = player.abr.targetBuffer.toDouble().positive(),
-            hasMediaData = if (loaded) (0 until buffered.length()).any { buffered.getEnd(it) > buffered.getStart(it) } else null,
+            hasMediaData = hasMedia,
             playbackRate = player.playbackRate,
             muted = player.isMuted,
             volume = player.volume,
@@ -310,7 +332,10 @@ internal class THEOplayerLensAdapter(
     }
 
     private fun announce(continuation: Boolean) {
-        if (!continuation) playRequested = false
+        if (!continuation) {
+            playRequested = false
+            sourceHasMedia = false
+        }
         source = lensSource()
         lastProperties = properties(withTracks = false)
         emit(LensPlayerFact.Source(source, lastProperties, continuation))
@@ -349,6 +374,7 @@ internal class THEOplayerLensAdapter(
         attachedDescription = description
         chosen = ifAvailable { player.currentSource }
         source = lensSource()
+        sourceHasMedia = description != null && hasBufferedMedia()
         presentationMode = playerView.presentationMode
         player.listen(PlayerEventTypes.PLAY) { onPlay() }
         player.listen(PlayerEventTypes.PLAYING) {
