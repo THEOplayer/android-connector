@@ -168,6 +168,29 @@ fun calculateStreamType(player: Player): StreamType? {
     }
 }
 
+private const val LIVE_EDGE_THRESHOLD = 10.0
+
+internal val supportsLiveMetrics: Boolean by lazy {
+    runCatching { ConvivaSdkConstants.PLAYBACK::class.java.getField("LIVE_LATENCY") }.isSuccess
+}
+
+fun calculateLiveLatency(player: Player, now: Long = System.currentTimeMillis()): Long? {
+    val programDateTime = player.currentProgramDateTime
+    if (calculateStreamType(player) != StreamType.LIVE || programDateTime == null) {
+        return null
+    }
+    val currentLatency = player.latencyManager.currentLatency
+    return Math.round(if (currentLatency != null) currentLatency * 1000 else (now - programDateTime.time).toDouble())
+}
+
+fun calculateIsAtLiveEdge(player: Player): Boolean? {
+    val seekable = player.seekable
+    if (calculateStreamType(player) != StreamType.LIVE || seekable.length() == 0) {
+        return null
+    }
+    return !player.isPaused && seekable.getEnd(seekable.length() - 1) - player.currentTime <= LIVE_EDGE_THRESHOLD
+}
+
 fun calculateEncodingType(source: TypedSource?): String? {
     return when (source?.type) {
         SourceType.DASH -> "DASH"
