@@ -17,6 +17,7 @@
 
 ### Conviva
 
+* 🚀 Added reporting of the `LIVE_LATENCY` and `IS_AT_LIVE_EDGE` playback metrics for live streams. This requires Conviva SDK 4.1.0 or newer.
 * 🐛 Fixed an issue where ad breaks that failed before any ad started were reported to Conviva without an ad position, and failed OptiView Ads breaks were reported as Client Side. ([#121](https://github.com/THEOplayer/android-connector/pull/121))
 
 ### MediaSession
