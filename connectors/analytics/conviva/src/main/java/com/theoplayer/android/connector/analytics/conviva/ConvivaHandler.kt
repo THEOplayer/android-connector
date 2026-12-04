@@ -3,6 +3,7 @@ package com.theoplayer.android.connector.analytics.conviva
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.util.Log
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -20,6 +21,7 @@ import com.theoplayer.android.api.event.player.*
 import com.theoplayer.android.api.player.Player
 import com.theoplayer.android.api.player.ReadyState
 import com.theoplayer.android.connector.analytics.conviva.ads.AdReporter
+import com.theoplayer.android.connector.analytics.conviva.live.LiveReporter
 import com.theoplayer.android.connector.analytics.conviva.theolive.THEOliveReporter
 import com.theoplayer.android.connector.analytics.conviva.utils.ErrorReportBuilder
 import com.theoplayer.android.connector.analytics.conviva.utils.calculateBufferLength
@@ -29,6 +31,7 @@ import com.theoplayer.android.connector.analytics.conviva.utils.calculateStreamT
 import com.theoplayer.android.connector.analytics.conviva.utils.collectPlaybackConfigMetadata
 import com.theoplayer.android.connector.analytics.conviva.utils.collectPlayerInfo
 import com.theoplayer.android.connector.analytics.conviva.utils.collectAdDescriptionMetadata
+import com.theoplayer.android.connector.analytics.conviva.utils.supportsLiveMetrics
 
 private const val TAG = "ConvivaHandler"
 
@@ -64,6 +67,8 @@ class ConvivaHandler(
     private var adReporter: AdReporter? = null
 
     private var theoliveReporter: THEOliveReporter? = null
+
+    private var liveReporter: LiveReporter? = null
 
     private var playbackRequested: Boolean = false
 
@@ -416,6 +421,7 @@ class ConvivaHandler(
                     videoQuality.frameRate.toInt()
                 )
             }
+        liveReporter?.update(SystemClock.elapsedRealtime())
     }
 
     override fun update(str: String?) {
@@ -443,6 +449,10 @@ class ConvivaHandler(
             reportMetadata()
 
             convivaVideoAnalytics.reportPlaybackRequested(convivaMetadata)
+
+            if (supportsLiveMetrics) {
+                liveReporter = LiveReporter(player, convivaVideoAnalytics)
+            }
         }
     }
 
@@ -459,6 +469,8 @@ class ConvivaHandler(
         }
         if (playbackRequested) {
             adReporter?.reset()
+            liveReporter?.destroy()
+            liveReporter = null
             convivaVideoAnalytics.reportPlaybackEnded()
             playbackRequested = false
         }
