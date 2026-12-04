@@ -3,13 +3,12 @@ package com.theoplayer.android.connector.analytics.conviva.live
 import com.conviva.sdk.ConvivaSdkConstants
 import com.conviva.sdk.ConvivaVideoAnalytics
 import com.theoplayer.android.api.event.EventListener
-import com.theoplayer.android.api.event.player.DurationChangeEvent
-import com.theoplayer.android.api.event.player.LoadedMetadataEvent
 import com.theoplayer.android.api.event.player.PauseEvent
 import com.theoplayer.android.api.event.player.PlayerEventTypes
 import com.theoplayer.android.api.event.player.PlayingEvent
 import com.theoplayer.android.api.event.player.SeekedEvent
 import com.theoplayer.android.api.player.Player
+import com.theoplayer.android.api.player.ReadyState
 import com.theoplayer.android.connector.analytics.conviva.utils.calculateAdType
 import com.theoplayer.android.connector.analytics.conviva.utils.calculateIsAtLiveEdge
 import com.theoplayer.android.connector.analytics.conviva.utils.calculateLiveLatency
@@ -21,8 +20,6 @@ class LiveReporter(private val player: Player, private val convivaVideoAnalytics
     private var isAtLiveEdge: Boolean? = null
     private var lastLiveLatencyReportTime: Long? = null
 
-    private val onDurationChange = EventListener<DurationChangeEvent> { onLiveKnown() }
-    private val onLoadedMetadata = EventListener<LoadedMetadataEvent> { onLiveKnown() }
     private val onPause = EventListener<PauseEvent> { updateLiveEdge() }
     private val onPlaying = EventListener<PlayingEvent> {
         if (isAtLiveEdge != true) {
@@ -37,7 +34,9 @@ class LiveReporter(private val player: Player, private val convivaVideoAnalytics
 
     init {
         addEventListeners()
-        updateLiveEdge()
+        if (!player.isPaused && player.readyState >= ReadyState.HAVE_FUTURE_DATA) {
+            updateLiveEdge()
+        }
     }
 
     fun update(time: Long) {
@@ -59,12 +58,6 @@ class LiveReporter(private val player: Player, private val convivaVideoAnalytics
         return calculateAdType(adBreak) == ConvivaSdkConstants.AdType.CLIENT_SIDE
     }
 
-    private fun onLiveKnown() {
-        if (isAtLiveEdge == null) {
-            updateLiveEdge()
-        }
-    }
-
     private fun updateLiveEdge() {
         val value = calculateIsAtLiveEdge(player) ?: return
         if (value == isAtLiveEdge || isInClientSideAdBreak()) {
@@ -75,16 +68,12 @@ class LiveReporter(private val player: Player, private val convivaVideoAnalytics
     }
 
     private fun addEventListeners() {
-        player.addEventListener(PlayerEventTypes.DURATIONCHANGE, onDurationChange)
-        player.addEventListener(PlayerEventTypes.LOADEDMETADATA, onLoadedMetadata)
         player.addEventListener(PlayerEventTypes.PAUSE, onPause)
         player.addEventListener(PlayerEventTypes.PLAYING, onPlaying)
         player.addEventListener(PlayerEventTypes.SEEKED, onSeeked)
     }
 
     private fun removeEventListeners() {
-        player.removeEventListener(PlayerEventTypes.DURATIONCHANGE, onDurationChange)
-        player.removeEventListener(PlayerEventTypes.LOADEDMETADATA, onLoadedMetadata)
         player.removeEventListener(PlayerEventTypes.PAUSE, onPause)
         player.removeEventListener(PlayerEventTypes.PLAYING, onPlaying)
         player.removeEventListener(PlayerEventTypes.SEEKED, onSeeked)

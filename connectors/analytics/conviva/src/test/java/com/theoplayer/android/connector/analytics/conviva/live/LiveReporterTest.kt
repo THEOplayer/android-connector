@@ -7,7 +7,6 @@ import com.theoplayer.android.api.ads.Ads
 import com.theoplayer.android.api.event.EventListener
 import com.theoplayer.android.api.event.EventType
 import com.theoplayer.android.api.event.ads.AdIntegrationKind
-import com.theoplayer.android.api.event.player.DurationChangeEvent
 import com.theoplayer.android.api.event.player.PauseEvent
 import com.theoplayer.android.api.event.player.PlayerEvent
 import com.theoplayer.android.api.event.player.PlayerEventTypes
@@ -15,6 +14,7 @@ import com.theoplayer.android.api.event.player.PlayingEvent
 import com.theoplayer.android.api.event.player.SeekedEvent
 import com.theoplayer.android.api.latency.LatencyManager
 import com.theoplayer.android.api.player.Player
+import com.theoplayer.android.api.player.ReadyState
 import com.theoplayer.android.api.timerange.TimeRanges
 import com.theoplayer.android.connector.analytics.conviva.TestEventDispatcher
 import org.junit.After
@@ -36,6 +36,7 @@ class LiveReporterTest {
     private var duration = Double.POSITIVE_INFINITY
     private var currentTime = 100.0
     private var paused = false
+    private var readyState = ReadyState.HAVE_ENOUGH_DATA
     private var seekableEnd: Double? = 104.0
     private var programDateTime: Date? = null
     private var currentLatency: Double? = null
@@ -61,6 +62,7 @@ class LiveReporterTest {
             on { this.duration } doAnswer { duration }
             on { this.currentTime } doAnswer { currentTime }
             on { isPaused } doAnswer { paused }
+            on { this.readyState } doAnswer { readyState }
             on { this.seekable } doReturn seekable
             on { currentProgramDateTime } doAnswer { programDateTime }
             on { this.latencyManager } doReturn latencyManager
@@ -106,15 +108,15 @@ class LiveReporterTest {
     }
 
     @Test
-    fun reportsOnceTheStreamIsKnownToBeLive() {
-        duration = Double.NaN
-        seekableEnd = null
+    fun waitsForPlaybackBeforeTheFirstReport() {
+        readyState = ReadyState.HAVE_NOTHING
+        currentTime = 0.0
         createReporter()
         assertEquals(emptyList<Any>(), liveEdgeReports())
 
-        duration = Double.POSITIVE_INFINITY
-        seekableEnd = 104.0
-        fire<DurationChangeEvent>(PlayerEventTypes.DURATIONCHANGE)
+        readyState = ReadyState.HAVE_ENOUGH_DATA
+        currentTime = 103.0
+        fire<PlayingEvent>(PlayerEventTypes.PLAYING)
         assertEquals(listOf(true), liveEdgeReports())
     }
 
@@ -226,8 +228,6 @@ class LiveReporterTest {
         reporter!!.destroy()
         reporter = null
         listOf(
-            PlayerEventTypes.DURATIONCHANGE,
-            PlayerEventTypes.LOADEDMETADATA,
             PlayerEventTypes.PAUSE,
             PlayerEventTypes.PLAYING,
             PlayerEventTypes.SEEKED
