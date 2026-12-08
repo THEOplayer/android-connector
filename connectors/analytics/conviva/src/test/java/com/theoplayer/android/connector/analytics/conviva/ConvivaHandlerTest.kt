@@ -19,6 +19,7 @@ import com.theoplayer.android.api.event.player.DurationChangeEvent
 import com.theoplayer.android.api.event.player.PlayEvent
 import com.theoplayer.android.api.event.player.PlayerEvent
 import com.theoplayer.android.api.event.player.PlayerEventTypes
+import com.theoplayer.android.api.event.player.SourceChangeEvent
 import com.theoplayer.android.api.event.player.TimeUpdateEvent
 import com.theoplayer.android.api.network.Network
 import com.theoplayer.android.api.player.Player
@@ -49,6 +50,7 @@ import org.mockito.kotlin.whenever
 
 private const val CONTENT_DURATION = 596
 private const val AD_DURATION = 10
+private const val APP_STREAM_URL = "https://cdn.example.com/sanitized/master.m3u8"
 
 class ConvivaHandlerTest {
 
@@ -150,6 +152,9 @@ class ConvivaHandlerTest {
     private fun callsWithDuration(): List<Map<String, Any>> =
         contentInfoCalls().filter { it.containsKey(ConvivaSdkConstants.DURATION) }
 
+    private fun streamUrlCalls(): List<Any> =
+        contentInfoCalls().mapNotNull { it[ConvivaSdkConstants.STREAM_URL] }
+
     private fun play(d: Double = Double.NaN) {
         duration = d
         playerEvents.dispatchEvent(PlayerEventTypes.PLAY, mock<PlayEvent>())
@@ -162,6 +167,10 @@ class ConvivaHandlerTest {
 
     private fun timeupdate() {
         playerEvents.dispatchEvent(PlayerEventTypes.TIMEUPDATE, mock<TimeUpdateEvent>())
+    }
+
+    private fun sourcechange() {
+        playerEvents.dispatchEvent(PlayerEventTypes.SOURCECHANGE, mock<SourceChangeEvent>())
     }
 
     @Test
@@ -392,5 +401,39 @@ class ConvivaHandlerTest {
         timeupdate()
         assertTrue(callsWithDuration().isEmpty())
         verify(videoAnalytics, never()).reportPlaybackRequested(any())
+    }
+
+    @Test
+    fun streamUrlSetInSourceChangeListener_isReported() {
+        createHandler()
+        player.addEventListener(PlayerEventTypes.SOURCECHANGE) {
+            handler!!.setContentInfo(mapOf(ConvivaSdkConstants.STREAM_URL to APP_STREAM_URL))
+        }
+        sourcechange()
+        play()
+        durationchange(CONTENT_DURATION.toDouble())
+        val urls = streamUrlCalls()
+        assertTrue(urls.isNotEmpty())
+        assertTrue(urls.all { it == APP_STREAM_URL })
+    }
+
+    @Test
+    fun streamUrlFromConstructorMetadata_isReported() {
+        createHandler(mapOf(ConvivaSdkConstants.STREAM_URL to APP_STREAM_URL))
+        play()
+        durationchange(CONTENT_DURATION.toDouble())
+        val urls = streamUrlCalls()
+        assertTrue(urls.isNotEmpty())
+        assertTrue(urls.all { it == APP_STREAM_URL })
+    }
+
+    @Test
+    fun noStreamUrlMetadata_reportsPlayerSrc() {
+        createHandler()
+        play()
+        durationchange(CONTENT_DURATION.toDouble())
+        val urls = streamUrlCalls()
+        assertTrue(urls.isNotEmpty())
+        assertTrue(urls.all { it == "content.m3u8" })
     }
 }
