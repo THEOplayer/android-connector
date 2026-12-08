@@ -510,9 +510,11 @@ class ConvivaHandler(
         }
         val playerName = customMetadata[ConvivaSdkConstants.PLAYER_NAME]
             ?: convivaMetadata[ConvivaSdkConstants.PLAYER_NAME] ?: "THEOplayer"
+        val streamUrl = customMetadata[ConvivaSdkConstants.STREAM_URL]
+            ?: convivaMetadata[ConvivaSdkConstants.STREAM_URL] ?: player.src ?: ""
         setContentInfo(
             buildMap {
-                put(ConvivaSdkConstants.STREAM_URL, player.src ?: "")
+                put(ConvivaSdkConstants.STREAM_URL, streamUrl)
                 put(ConvivaSdkConstants.ASSET_NAME, contentAssetName)
                 put(ConvivaSdkConstants.PLAYER_NAME, playerName)
                 putAll(collectPlaybackConfigMetadata(player))
