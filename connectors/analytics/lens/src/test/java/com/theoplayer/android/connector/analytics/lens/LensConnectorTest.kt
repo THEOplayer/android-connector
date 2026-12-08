@@ -21,7 +21,7 @@ import org.robolectric.Shadows.shadowOf
 class LensConnectorTest {
     @Before
     fun setUp() {
-        Lens.configure(LensConfigureOptions(LensBackend.DISABLED))
+        Lens.configure(LensConfigureOptions.Builder(LensBackend.DISABLED).build())
     }
 
     /** Joins Lens and lets it subscribe to the player, which it does through the player's main-thread executor. */

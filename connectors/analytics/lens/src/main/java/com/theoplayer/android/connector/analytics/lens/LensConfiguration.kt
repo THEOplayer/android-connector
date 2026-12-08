@@ -12,7 +12,7 @@ import com.dolby.optiview.lens.LensJoinOptions
  * @param destinations where to send the reports as well, besides the OptiView ingest.
  * @param consent the privacy gate, granted by default.
  * @param strict whether misuse throws instead of being dropped with a warning; for development builds.
- * @param heartbeatMs the cadence of the session's liveness report; null for Lens's default.
+ * @param heartbeatMs the cadence of the session's liveness report, above 0; null for Lens's default.
  * @param batch delivery hints for the OptiView ingest queue.
  * @param contentIdProvider returns the content ID to report for a source, overriding the one Lens derives from the
  * source URL, or the connector from a Google DAI source's asset IDs.

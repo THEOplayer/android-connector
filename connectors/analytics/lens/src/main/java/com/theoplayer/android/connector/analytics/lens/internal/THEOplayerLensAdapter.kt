@@ -87,7 +87,9 @@ private fun isLowLatency(source: TypedSource?): Boolean {
 private fun errorFact(error: THEOplayerException): LensPlayerFact.Error {
     val cause = error.cause?.message
     val message = if (cause != null) "${error.message} ($cause)" else error.message
-    return LensPlayerFact.Error(true, error.code.id.toString(), message?.replace(Regex("\\s+"), " ")?.trim().orNull())
+    return LensPlayerFact.Error.Builder(true, error.code.id.toString())
+        .message(message?.replace(Regex("\\s+"), " ")?.trim().orNull())
+        .build()
 }
 
 /**
@@ -124,14 +126,14 @@ internal class THEOplayerLensAdapter(
     private var playRequested = false
     private var sourceHasMedia = false
     private var presentationMode = PresentationMode.INLINE
-    private var lastProperties = LensPlayerProperties()
-    private var lastSnapshot = LensPlayerSnapshot(currentTime = 0.0, paused = true, ended = false)
+    private var lastProperties = LensPlayerProperties.Builder().build()
+    private var lastSnapshot = LensPlayerSnapshot.Builder(0.0, paused = true, ended = false).build()
 
     override fun subscribe(listener: LensPlayerListener): AutoCloseable {
         if (listeners.isEmpty() && !destroyed) attach()
         listeners += listener
         lastProperties = properties()
-        listener.onFact(LensPlayerFact.Initial(source, lastProperties))
+        listener.onFact(LensPlayerFact.Initial.Builder(source, lastProperties).build())
         return AutoCloseable {
             if (listeners.remove(listener) && listeners.isEmpty()) detach()
         }
@@ -150,19 +152,16 @@ internal class THEOplayerLensAdapter(
             val metrics = player.metrics
             val density = playerView.resources.displayMetrics.density
             lastSnapshot =
-                LensPlayerSnapshot(
-                    currentTime = player.currentTime,
-                    paused = player.isPaused,
-                    ended = player.isEnded,
-                    playheadDateTime = if (loaded) player.currentProgramDateTime?.time else null,
-                    duration = player.duration.takeIf { loaded && !it.isNaN() },
-                    seekable = if (loaded) player.seekable.toLens() else null,
-                    buffered = if (loaded) listOf(LensBufferedRanges(player.buffered.toLens())) else null,
-                    measuredThroughput = if (loaded && sourceHasMedia) metrics?.currentBandwidthEstimate?.positive()?.toLong() else null,
-                    droppedFrames = if (loaded) metrics?.droppedVideoFrames else null,
-                    viewWidth = (playerView.width / density).toInt().positive(),
-                    viewHeight = (playerView.height / density).toInt().positive(),
-                )
+                LensPlayerSnapshot.Builder(player.currentTime, player.isPaused, player.isEnded)
+                    .playheadDateTime(if (loaded) player.currentProgramDateTime?.time else null)
+                    .duration(player.duration.takeIf { loaded && !it.isNaN() })
+                    .seekable(if (loaded) player.seekable.toLens() else null)
+                    .buffered(if (loaded) listOf(LensBufferedRanges.Builder(player.buffered.toLens()).build()) else null)
+                    .measuredThroughput(if (loaded && sourceHasMedia) metrics?.currentBandwidthEstimate?.positive()?.toLong() else null)
+                    .droppedFrames(if (loaded) metrics?.droppedVideoFrames else null)
+                    .viewWidth((playerView.width / density).toInt().positive())
+                    .viewHeight((playerView.height / density).toInt().positive())
+                    .build()
         } catch (_: Exception) {
             // The last snapshot stands in: the contract never lets snapshot() throw.
         }
@@ -190,19 +189,20 @@ internal class THEOplayerLensAdapter(
     private fun lensSource(): LensPlayerSource? {
         val description = description ?: return null
         val current = currentTypedSource()
-        return LensPlayerSource(
-            url = current?.src.orNull(),
-            contentId = providedContentId(description)?.ifEmpty { null } ?: daiContentId(current),
-            mimeType = current?.type?.mimeType,
-            autoplay = player.isAutoplay,
-            preload =
+        return LensPlayerSource.Builder()
+            .url(current?.src.orNull())
+            .contentId(providedContentId(description)?.ifEmpty { null } ?: daiContentId(current))
+            .mimeType(current?.type?.mimeType)
+            .autoplay(player.isAutoplay)
+            .preload(
                 when (player.preload) {
                     PreloadType.NONE -> LensPreload.NONE
                     PreloadType.METADATA -> LensPreload.METADATA
                     PreloadType.AUTO -> LensPreload.AUTO
                     else -> null
                 },
-        )
+            )
+            .build()
     }
 
     private fun providedContentId(description: SourceDescription): String? =
@@ -222,13 +222,10 @@ internal class THEOplayerLensAdapter(
         for (track in player.textTracks) {
             if (track.kind !in TEXT_KINDS) continue
             result +=
-                LensTrack(
-                    id = "text-${track.uid}",
-                    kind = LensTrackKind.TEXT,
-                    selected = track.mode == TextTrackMode.SHOWING,
-                    language = track.language.orNull(),
-                    label = track.label.orNull(),
-                )
+                LensTrack.Builder("text-${track.uid}", LensTrackKind.TEXT, track.mode == TextTrackMode.SHOWING)
+                    .language(track.language.orNull())
+                    .label(track.label.orNull())
+                    .build()
         }
         return result.ifEmpty { null }
     }
@@ -243,52 +240,48 @@ internal class THEOplayerLensAdapter(
         val renditions =
             ladder?.filter { it.bandwidth > 0 }?.map { quality ->
                 val video = quality as? VideoQuality
-                LensRendition(
-                    id = quality.uid.toString(),
-                    bitrate = quality.bandwidth,
+                LensRendition.Builder(quality.uid.toString(), quality.bandwidth)
                     // An HLS variant's BANDWIDTH counts every media type it plays with.
-                    combinedBitrate = if (kind == LensTrackKind.VIDEO && hls) true else null,
-                    codecs = quality.codecs.orNull(),
-                    width = video?.width?.positive(),
-                    height = video?.height?.positive(),
-                    frameRate = video?.frameRate?.positive(),
-                )
+                    .combinedBitrate(if (kind == LensTrackKind.VIDEO && hls) true else null)
+                    .codecs(quality.codecs.orNull())
+                    .width(video?.width?.positive())
+                    .height(video?.height?.positive())
+                    .frameRate(video?.frameRate?.positive())
+                    .build()
             }
-        return LensTrack(
-            id = "${kind.name.lowercase()}-${track.uid}",
-            kind = kind,
-            selected = track.isEnabled,
-            language = track.language.orNull(),
-            label = track.label.orNull(),
-            renditions = renditions?.ifEmpty { null },
-            renderedRenditionId = if (ladder != null) track.activeQuality?.uid?.toString() else null,
-        )
+        return LensTrack.Builder("${kind.name.lowercase()}-${track.uid}", kind, track.isEnabled)
+            .language(track.language.orNull())
+            .label(track.label.orNull())
+            .renditions(renditions?.ifEmpty { null })
+            .renderedRenditionId(if (ladder != null) track.activeQuality?.uid?.toString() else null)
+            .build()
     }
 
     /** Tracks are left out of a source fact: they follow as THEOplayer adds them for the new source. */
     private fun properties(withTracks: Boolean = true): LensPlayerProperties {
-        if (destroyed) return LensPlayerProperties()
+        if (destroyed) return LensPlayerProperties.Builder().build()
         val loaded = description != null
         val duration = player.duration
         val live = if (loaded && !duration.isNaN()) duration.isInfinite() else null
         val hasMedia = if (loaded) hasBufferedMedia() else null
         if (hasMedia == true) sourceHasMedia = true
-        return LensPlayerProperties(
-            live = live,
-            lowLatency = if (isLowLatency(currentTypedSource())) true else null,
-            tracks = if (loaded && withTracks) tracks() else null,
-            targetBuffer = player.abr.targetBuffer.toDouble().positive(),
-            hasMediaData = hasMedia,
-            playbackRate = player.playbackRate,
-            muted = player.isMuted,
-            volume = player.volume,
-            presentationMode =
+        return LensPlayerProperties.Builder()
+            .live(live)
+            .lowLatency(if (isLowLatency(currentTypedSource())) true else null)
+            .tracks(if (loaded && withTracks) tracks() else null)
+            .targetBuffer(player.abr.targetBuffer.toDouble().positive())
+            .hasMediaData(hasMedia)
+            .playbackRate(player.playbackRate)
+            .muted(player.isMuted)
+            .volume(player.volume)
+            .presentationMode(
                 when (presentationMode) {
                     PresentationMode.FULLSCREEN -> LensPresentationMode.FULLSCREEN
                     PresentationMode.PICTURE_IN_PICTURE -> LensPresentationMode.PIP
                     else -> LensPresentationMode.INLINE
                 },
-        )
+            )
+            .build()
     }
 
     /**
@@ -313,7 +306,7 @@ internal class THEOplayerLensAdapter(
         val next = properties()
         if (next != lastProperties) {
             lastProperties = next
-            emit(LensPlayerFact.Change(next))
+            emit(LensPlayerFact.Change.Builder(next).build())
         }
     }
 
@@ -324,7 +317,7 @@ internal class THEOplayerLensAdapter(
         }
         source = lensSource()
         lastProperties = properties(withTracks = false)
-        emit(LensPlayerFact.Source(source, lastProperties, continuation))
+        emit(LensPlayerFact.Source.Builder(source, lastProperties).continuation(continuation).build())
     }
 
     private fun onPlay() {
@@ -427,7 +420,7 @@ internal class THEOplayerLensAdapter(
     private fun onDestroy() {
         if (source != null) {
             source = null
-            emit(LensPlayerFact.Source(null, LensPlayerProperties()))
+            emit(LensPlayerFact.Source.Builder(null, LensPlayerProperties.Builder().build()).build())
         }
         detach()
         destroyed = true

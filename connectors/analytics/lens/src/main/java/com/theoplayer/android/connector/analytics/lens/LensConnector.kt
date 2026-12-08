@@ -38,17 +38,16 @@ class LensConnector @JvmOverloads constructor(
 
     /** The Lens handle the connector joined with, in the `theoplayer` namespace. Use it to set consent or flush. */
     val handle: LensHandle =
-        LensJoinOptions(NAMESPACE, player = adapter).let { defaults ->
-            Lens.join(
-                defaults.copy(
-                    destinations = configuration.destinations,
-                    consent = configuration.consent,
-                    strict = configuration.strict,
-                    heartbeatMs = configuration.heartbeatMs ?: defaults.heartbeatMs,
-                    batch = configuration.batch,
-                ),
-            )
-        }
+        Lens.join(
+            LensJoinOptions.Builder(NAMESPACE)
+                .player(adapter)
+                .destinations(configuration.destinations)
+                .consent(configuration.consent)
+                .strict(configuration.strict)
+                .apply { configuration.heartbeatMs?.let { heartbeatMs(it) } }
+                .apply { configuration.batch?.let { batch(it) } }
+                .build(),
+        )
 
     private val player: Player = theoplayerView.player
     private val onDestroy = EventListener<DestroyEvent> { destroy() }

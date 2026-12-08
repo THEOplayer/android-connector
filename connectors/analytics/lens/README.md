@@ -46,11 +46,11 @@ Lens reports to the OptiView ingest by default. The `LensConfiguration` takes th
 ```kotlin
 lensConnector = LensConnector(
     theoplayerView,
-    LensConfiguration(destinations = listOf(LensDestination("https://collector.example.com/lens", format = LensFormat.JSON)))
+    LensConfiguration(destinations = listOf(LensDestination.Builder("https://collector.example.com/lens").format(LensFormat.JSON).build()))
 )
 ```
 
-To report only to your own destinations, call `Lens.configure(LensConfigureOptions(LensBackend.DISABLED))` before
+To report only to your own destinations, call `Lens.configure(LensConfigureOptions.Builder(LensBackend.DISABLED).build())` before
 creating the connector.
 
 The playback reports are sent in Lens's `lens` namespace, and the connector's heartbeats in the `theoplayer` namespace.
@@ -78,7 +78,7 @@ player, so your events and the player's playback share one session. Join with TH
 way.
 
 ```kotlin
-val lens = Lens.join(LensJoinOptions(namespace = "my_namespace", player = theoplayerView.player))
+val lens = Lens.join(LensJoinOptions.Builder("my_namespace").player(theoplayerView.player).build())
 lens.emitCustom("chapterStart", LensPayload(custom = mapOf("chapter" to 3)))
 ```
 

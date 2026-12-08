@@ -60,7 +60,12 @@ class THEOplayerLensAdapterTest {
 
         val initial = facts.single() as LensPlayerFact.Initial
         assertEquals(
-            LensPlayerSource(url = "https://cdn.example.com/a.m3u8", mimeType = "application/vnd.apple.mpegurl", autoplay = true, preload = LensPreload.AUTO),
+            LensPlayerSource.Builder()
+                .url("https://cdn.example.com/a.m3u8")
+                .mimeType("application/vnd.apple.mpegurl")
+                .autoplay(true)
+                .preload(LensPreload.AUTO)
+                .build(),
             initial.source,
         )
         assertEquals(LensPresentationMode.INLINE, initial.properties.presentationMode)
@@ -214,7 +219,7 @@ class THEOplayerLensAdapterTest {
         val error = THEOplayerException(ErrorCode.MANIFEST_LOAD_ERROR, "Failed to load\n  the manifest", Exception("HTTP 404"))
         dispatchers.fire(PlayerEventTypes.ERROR, mock<ErrorEvent> { on { errorObject } doReturn error })
 
-        assertEquals(LensPlayerFact.Error(true, ErrorCode.MANIFEST_LOAD_ERROR.id.toString(), "Failed to load the manifest (HTTP 404)"), facts.last())
+        assertEquals(LensPlayerFact.Error.Builder(true, ErrorCode.MANIFEST_LOAD_ERROR.id.toString()).message("Failed to load the manifest (HTTP 404)").build(), facts.last())
     }
 
     @Test
@@ -227,7 +232,7 @@ class THEOplayerLensAdapterTest {
         dispatchers.fire(PlayerEventTypes.ERROR, mock<ErrorEvent> { on { errorObject } doReturn error })
 
         assertNull((facts[1] as LensPlayerFact.Source).source)
-        assertEquals(LensPlayerFact.Error(true, ErrorCode.LICENSE_INVALID_SOURCE.id.toString(), "Invalid source"), facts[2])
+        assertEquals(LensPlayerFact.Error.Builder(true, ErrorCode.LICENSE_INVALID_SOURCE.id.toString()).message("Invalid source").build(), facts[2])
     }
 
     @Test
@@ -318,12 +323,20 @@ class THEOplayerLensAdapterTest {
 
         assertEquals(
             listOf(
-                LensTrack(
-                    id = "video-1", kind = LensTrackKind.VIDEO, selected = true,
-                    renditions = listOf(LensRendition(id = "7", bitrate = 2_000_000L, combinedBitrate = true, codecs = "avc1.64001f", width = 1280, height = 720)),
-                    renderedRenditionId = "7",
-                ),
-                LensTrack(id = "audio-2", kind = LensTrackKind.AUDIO, selected = true, language = "en"),
+                LensTrack.Builder("video-1", LensTrackKind.VIDEO, true)
+                    .renditions(
+                        listOf(
+                            LensRendition.Builder("7", 2_000_000L)
+                                .combinedBitrate(true)
+                                .codecs("avc1.64001f")
+                                .width(1280)
+                                .height(720)
+                                .build(),
+                        ),
+                    )
+                    .renderedRenditionId("7")
+                    .build(),
+                LensTrack.Builder("audio-2", LensTrackKind.AUDIO, true).language("en").build(),
             ),
             (facts.last() as LensPlayerFact.Change).properties.tracks,
         )

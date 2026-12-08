@@ -150,11 +150,11 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun setupLens() {
-        if (BuildConfig.LENS_STAGING) LensDev.enableDevelopmentBackend() else Lens.configure(LensConfigureOptions(LensBackend.DISABLED))
+        if (BuildConfig.LENS_STAGING) LensDev.enableDevelopmentBackend() else Lens.configure(LensConfigureOptions.Builder(LensBackend.DISABLED).build())
         // The in-app receiver shows what Lens sends; -PlensReceiverUrl adds a receiver of your own.
         lensReceiver = LensReportReceiver()
         val destinations = listOfNotNull(lensReceiver.url, BuildConfig.LENS_RECEIVER_URL.takeIf { it.isNotEmpty() })
-            .map { LensDestination(it, format = LensFormat.JSON, heartbeat = true) }
+            .map { LensDestination.Builder(it).format(LensFormat.JSON).heartbeat(true).build() }
         lensConnector = LensConnector(
             theoplayerView,
             LensConfiguration(destinations, contentIdProvider = { it.metadata?.get(LENS_CONTENT_ID) as? String })
