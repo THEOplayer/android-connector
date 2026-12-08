@@ -34,6 +34,7 @@ import com.theoplayer.android.connector.analytics.conviva.utils.collectPlaybackC
 import com.theoplayer.android.connector.analytics.conviva.utils.collectPlayerInfo
 import com.theoplayer.android.connector.analytics.conviva.utils.collectAdDescriptionMetadata
 import com.theoplayer.android.connector.analytics.conviva.utils.supportsLiveMetrics
+import kotlin.math.roundToInt
 
 private const val TAG = "ConvivaHandler"
 
@@ -424,20 +425,25 @@ class ConvivaHandler(
             player.videoWidth,
             player.videoHeight
         )
-        player.videoTracks
-            .firstOrNull { it.isEnabled }
-            ?.activeQuality?.let { videoQuality ->
-                // Report current bitrate value; Int (kbps)
-                convivaVideoAnalytics.reportPlaybackMetric(
-                    ConvivaSdkConstants.PLAYBACK.BITRATE,
-                    (videoQuality.bandwidth / 1000).toInt()
-                )
-                // Report current framerate; Int
-                convivaVideoAnalytics.reportPlaybackMetric(
-                    ConvivaSdkConstants.PLAYBACK.RENDERED_FRAMERATE,
-                    videoQuality.frameRate.toInt()
-                )
-            }
+        // Before HAVE_FUTURE_DATA the active audio quality may be the initial pick, not what
+        // actually plays.
+        val videoQuality = player.videoTracks.firstOrNull { it.isEnabled }?.activeQuality
+        val audioQuality = player.audioTracks.firstOrNull { it.isEnabled }?.activeQuality
+            ?.takeIf { player.readyState >= ReadyState.HAVE_FUTURE_DATA }
+        (videoQuality ?: audioQuality)?.let { quality ->
+            // Report current bitrate value; Int (kbps)
+            convivaVideoAnalytics.reportPlaybackMetric(
+                ConvivaSdkConstants.PLAYBACK.BITRATE,
+                (quality.bandwidth / 1000.0).roundToInt()
+            )
+        }
+        videoQuality?.let {
+            // Report current framerate; Int
+            convivaVideoAnalytics.reportPlaybackMetric(
+                ConvivaSdkConstants.PLAYBACK.RENDERED_FRAMERATE,
+                it.frameRate.toInt()
+            )
+        }
         liveReporter?.update(SystemClock.elapsedRealtime())
     }
 
