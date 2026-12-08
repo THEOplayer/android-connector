@@ -21,10 +21,18 @@ import com.theoplayer.android.api.event.player.PlayerEvent
 import com.theoplayer.android.api.event.player.PlayerEventTypes
 import com.theoplayer.android.api.event.player.SourceChangeEvent
 import com.theoplayer.android.api.event.player.TimeUpdateEvent
+import com.theoplayer.android.api.event.track.tracklist.TrackListEvent
 import com.theoplayer.android.api.network.Network
 import com.theoplayer.android.api.player.Player
 import com.theoplayer.android.api.player.ReadyState
 import com.theoplayer.android.api.player.theolive.TheoLive
+import com.theoplayer.android.api.player.track.mediatrack.MediaTrack
+import com.theoplayer.android.api.player.track.mediatrack.MediaTrackList
+import com.theoplayer.android.api.player.track.mediatrack.quality.AudioQuality
+import com.theoplayer.android.api.player.track.mediatrack.quality.Quality
+import com.theoplayer.android.api.player.track.mediatrack.quality.VideoQuality
+import com.theoplayer.android.api.timerange.TimeRange
+import com.theoplayer.android.api.timerange.TimeRanges
 import com.theoplayer.android.api.ads.theoads.theoAds
 import com.theoplayer.android.api.source.SourceDescription
 import com.theoplayer.android.api.source.TypedSource
@@ -52,6 +60,15 @@ private const val CONTENT_DURATION = 596
 private const val AD_DURATION = 10
 private const val APP_STREAM_URL = "https://cdn.example.com/sanitized/master.m3u8"
 
+private class FakeTrackList<Q : Quality>(private val items: List<MediaTrack<Q>>) :
+    MediaTrackList<Q> {
+    override fun length() = items.size
+    override fun getItem(index: Int) = items[index]
+    override fun iterator(): MutableIterator<MediaTrack<Q>> = items.toMutableList().iterator()
+    override fun <T : TrackListEvent<*, *>> addEventListener(eventType: EventType<T>, eventListener: EventListener<in T>) {}
+    override fun <T : TrackListEvent<*, *>> removeEventListener(eventType: EventType<T>, eventListener: EventListener<in T>) {}
+}
+
 class ConvivaHandlerTest {
 
     private val playerEvents = TestEventDispatcher<PlayerEvent<*>>()
@@ -63,6 +80,9 @@ class ConvivaHandlerTest {
     private lateinit var theoAdsMock: MockedStatic<*>
     private var duration: Double = Double.NaN
     private var handler: ConvivaHandler? = null
+    private var videoTracks: MediaTrackList<VideoQuality> = FakeTrackList(emptyList())
+    private var audioTracks: MediaTrackList<AudioQuality> = FakeTrackList(emptyList())
+    private var readyState: ReadyState = ReadyState.HAVE_NOTHING
 
     private fun adBreak(kind: AdIntegrationKind, timeOffset: Int = 0): AdBreak = mock {
         on { this.timeOffset } doReturn timeOffset
@@ -102,6 +122,13 @@ class ConvivaHandlerTest {
             on { src } doReturn "content.m3u8"
         }
         whenever(player.duration).thenAnswer { duration }
+        whenever(player.videoTracks).thenAnswer { videoTracks }
+        whenever(player.audioTracks).thenAnswer { audioTracks }
+        whenever(player.readyState).thenAnswer { readyState }
+        val buffered = mock<TimeRanges> {
+            on { iterator() } doReturn mutableListOf<TimeRange>().iterator()
+        }
+        whenever(player.buffered).thenReturn(buffered)
         whenever(player.addEventListener(any<EventType<PlayerEvent<*>>>(), any())).thenAnswer {
             playerEvents.addEventListener(
                 it.getArgument<EventType<PlayerEvent<*>>>(0),
@@ -171,6 +198,20 @@ class ConvivaHandlerTest {
 
     private fun sourcechange() {
         playerEvents.dispatchEvent(PlayerEventTypes.SOURCECHANGE, mock<SourceChangeEvent>())
+    }
+
+    private fun videoQuality(bandwidth: Long, frameRate: Double = 0.0): VideoQuality = mock {
+        on { this.bandwidth } doReturn bandwidth
+        on { this.frameRate } doReturn frameRate
+    }
+
+    private fun audioQuality(bandwidth: Long): AudioQuality = mock {
+        on { this.bandwidth } doReturn bandwidth
+    }
+
+    private fun <Q : Quality> track(enabled: Boolean, quality: Q): MediaTrack<Q> = mock {
+        on { isEnabled } doReturn enabled
+        on { activeQuality } doReturn quality
     }
 
     @Test
@@ -450,5 +491,50 @@ class ConvivaHandlerTest {
         handler!!.setContentInfo(mapOf(ConvivaSdkConstants.ASSET_NAME to "AppAsset"))
         play()
         assertEquals("AppAsset", contentInfoCalls().last()[ConvivaSdkConstants.ASSET_NAME])
+    }
+
+    @Test
+    fun audioOnlyStream_reportsAudioBitrateNoFramerate() {
+        createHandler()
+        audioTracks = FakeTrackList(listOf(track(true, audioQuality(139139))))
+        readyState = ReadyState.HAVE_ENOUGH_DATA
+        handler!!.onUpdate()
+        verify(videoAnalytics).reportPlaybackMetric(ConvivaSdkConstants.PLAYBACK.BITRATE, 139)
+        verify(videoAnalytics, never()).reportPlaybackMetric(eq(ConvivaSdkConstants.PLAYBACK.RENDERED_FRAMERATE), any())
+    }
+
+    @Test
+    fun disabledVideoTrack_fallsBackToAudioThenBack() {
+        createHandler()
+        val video = track(false, videoQuality(3134488, 30.0))
+        videoTracks = FakeTrackList(listOf(video))
+        audioTracks = FakeTrackList(listOf(track(true, audioQuality(67071))))
+        readyState = ReadyState.HAVE_ENOUGH_DATA
+        handler!!.onUpdate()
+        verify(videoAnalytics).reportPlaybackMetric(ConvivaSdkConstants.PLAYBACK.BITRATE, 67)
+        verify(videoAnalytics, never()).reportPlaybackMetric(eq(ConvivaSdkConstants.PLAYBACK.RENDERED_FRAMERATE), any())
+
+        whenever(video.isEnabled).thenReturn(true)
+        handler!!.onUpdate()
+        verify(videoAnalytics).reportPlaybackMetric(ConvivaSdkConstants.PLAYBACK.BITRATE, 3134)
+        verify(videoAnalytics).reportPlaybackMetric(ConvivaSdkConstants.PLAYBACK.RENDERED_FRAMERATE, 30)
+    }
+
+    @Test
+    fun videoBitrate_isRoundedToKbps() {
+        createHandler()
+        videoTracks = FakeTrackList(listOf(track(true, videoQuality(14931538, 25.0))))
+        readyState = ReadyState.HAVE_ENOUGH_DATA
+        handler!!.onUpdate()
+        verify(videoAnalytics).reportPlaybackMetric(ConvivaSdkConstants.PLAYBACK.BITRATE, 14932)
+    }
+
+    @Test
+    fun audioOnlyBeforeEnoughData_reportsNoBitrate() {
+        createHandler()
+        audioTracks = FakeTrackList(listOf(track(true, audioQuality(139139))))
+        readyState = ReadyState.HAVE_METADATA
+        handler!!.onUpdate()
+        verify(videoAnalytics, never()).reportPlaybackMetric(eq(ConvivaSdkConstants.PLAYBACK.BITRATE), any())
     }
 }

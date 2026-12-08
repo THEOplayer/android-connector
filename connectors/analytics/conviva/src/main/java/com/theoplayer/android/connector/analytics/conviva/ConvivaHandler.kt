@@ -5,6 +5,7 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.util.Log
+import androidx.annotation.VisibleForTesting
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.LifecycleObserver
@@ -401,7 +402,8 @@ class ConvivaHandler(
         }
     }
 
-    private fun onUpdate() {
+    @VisibleForTesting
+    internal fun onUpdate() {
         if (BuildConfig.DEBUG) {
             Log.d(TAG, "convivaCallback.update() ${(1e3 * player.currentTime).toLong()}")
         }
