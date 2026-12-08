@@ -18,6 +18,7 @@
 ### Conviva
 
 * 🐛 Fixed an issue where ad breaks that failed before any ad started were reported to Conviva without an ad position, and failed OptiView Ads breaks were reported as Client Side. ([#121](https://github.com/THEOplayer/android-connector/pull/121))
+* 🐛 Fixed an issue where destroying one Conviva connector stopped Conviva reporting for all other players in the app. The Conviva SDK is now released only when the last connector is destroyed.
 
 ### MediaSession
 

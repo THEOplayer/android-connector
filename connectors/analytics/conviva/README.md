@@ -40,6 +40,14 @@ private fun setupConviva() {
 }
 ```
 
+### Using multiple players
+
+Each player needs its own `ConvivaConnector`. The Conviva SDK itself is shared by all connectors in the app:
+it is initialised by the first connector that is created, and released when the last one is destroyed.
+This means the SDK configuration (customer key, debug mode and gateway URL) is app-wide:
+the `ConvivaConfiguration` of the first connector is used, and the configuration passed to
+connectors created while another one is still alive is ignored.
+
 ### Setting asset metadata
 
 Most media related properties, such as its streamURL, duration or whether it is a live or vod
@@ -94,3 +102,4 @@ convivaConnector?.destroy()
 
 Note:
 * After destroying a Conviva Connector instance, it can no longer be used. If needed, a new instance should be created.
+* Destroying a connector only ends the Conviva sessions of its own player. Other connectors keep reporting.

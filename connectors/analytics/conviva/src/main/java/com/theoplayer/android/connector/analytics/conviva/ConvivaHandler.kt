@@ -67,6 +67,8 @@ class ConvivaHandler(
 
     private var playbackRequested: Boolean = false
 
+    private var destroyed: Boolean = false
+
     private val onPlay: EventListener<PlayEvent>
     private val onPlaying: EventListener<PlayingEvent>
     private val onPause: EventListener<PauseEvent>
@@ -82,7 +84,7 @@ class ConvivaHandler(
     private val errorReportBuilder = ErrorReportBuilder()
 
     init {
-        ConvivaAnalytics.init(
+        ConvivaSdkLifecycle.acquire(
             appContext,
             convivaConfig.customerKey,
             calculateConvivaOptions(convivaConfig)
@@ -519,6 +521,10 @@ class ConvivaHandler(
         if (BuildConfig.DEBUG) {
             Log.d(TAG, "destroy")
         }
+        if (destroyed) {
+            return
+        }
+        destroyed = true
         maybeReportPlaybackEnded()
         removeEventListeners()
 
@@ -527,6 +533,6 @@ class ConvivaHandler(
         customMetadata = mapOf()
         convivaAdAnalytics.release()
         convivaVideoAnalytics.release()
-        ConvivaAnalytics.release()
+        ConvivaSdkLifecycle.release()
     }
 }
