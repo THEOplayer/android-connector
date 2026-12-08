@@ -436,4 +436,19 @@ class ConvivaHandlerTest {
         assertTrue(urls.isNotEmpty())
         assertTrue(urls.all { it == "content.m3u8" })
     }
+
+    @Test
+    fun assetNameFromConstructorMetadata_isReported() {
+        createHandler(mapOf(ConvivaSdkConstants.ASSET_NAME to "CtorAsset"))
+        play()
+        assertEquals("CtorAsset", contentInfoCalls().last()[ConvivaSdkConstants.ASSET_NAME])
+    }
+
+    @Test
+    fun assetNameFromSetContentInfo_winsOverConstructor() {
+        createHandler(mapOf(ConvivaSdkConstants.ASSET_NAME to "CtorAsset"))
+        handler!!.setContentInfo(mapOf(ConvivaSdkConstants.ASSET_NAME to "AppAsset"))
+        play()
+        assertEquals("AppAsset", contentInfoCalls().last()[ConvivaSdkConstants.ASSET_NAME])
+    }
 }
