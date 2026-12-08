@@ -18,6 +18,7 @@
 ### Conviva
 
 * 🐛 Fixed an issue where ad breaks that failed before any ad started were reported to Conviva without an ad position, and failed OptiView Ads breaks were reported as Client Side. ([#121](https://github.com/THEOplayer/android-connector/pull/121))
+* 🐛 Fixed an issue where metadata passed to `setContentInfo` right after setting a source, or from a `SOURCECHANGE` listener registered before the connector, was reported to the session of the previous source and then discarded.
 
 ### MediaSession
 

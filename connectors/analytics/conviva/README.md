@@ -57,20 +57,20 @@ theoplayerView.player.source =
 ```
 
 Alternatively, the asset name can be passed to the connector at any time during playback along with additional metadata
-through an open key-value map. An important note is that the `setContentInfo` call needs to happen after the `sourcechange` event is dispatched, for example:
+through an open key-value map. Metadata passed right after setting a source, or from a `sourcechange` listener,
+is reported with the session of that new source, for example:
 
 ```kotlin
 theoplayerView.player.source = sourceDescription
 
-theoplayerView.player.addEventListener(PlayerEventTypes.SOURCECHANGE) {
-    convivaConnector.setContentInfo(hashMapOf(
-        "Conviva.assetName" to "Big Buck Bunny",
-        "customTag1" to "customValue1",
-        "customTag2" to "customValue2"
-    ))
-}
-
+convivaConnector.setContentInfo(hashMapOf(
+    "Conviva.assetName" to "Big Buck Bunny",
+    "customTag1" to "customValue1",
+    "customTag2" to "customValue2"
+))
 ```
+
+Metadata does not carry over to the next source, so pass it again for each source.
 
 ### Starting a new session on program boundaries
 

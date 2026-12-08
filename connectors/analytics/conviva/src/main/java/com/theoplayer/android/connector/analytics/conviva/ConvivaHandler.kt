@@ -19,6 +19,7 @@ import com.theoplayer.android.api.event.ads.AdEvent
 import com.theoplayer.android.api.event.player.*
 import com.theoplayer.android.api.player.Player
 import com.theoplayer.android.api.player.ReadyState
+import com.theoplayer.android.api.source.SourceDescription
 import com.theoplayer.android.connector.analytics.conviva.ads.AdReporter
 import com.theoplayer.android.connector.analytics.conviva.theolive.THEOliveReporter
 import com.theoplayer.android.connector.analytics.conviva.utils.ErrorReportBuilder
@@ -57,6 +58,12 @@ class ConvivaHandler(
     private lateinit var lifecycleObserver: LifecycleObserver
     private val mainHandler = Handler(Looper.getMainLooper())
     private var customMetadata: ConvivaMetadata = mapOf()
+
+    // The source of the last SOURCECHANGE event.
+    private var currentSource: SourceDescription? = player.source
+
+    // Metadata set between the source setter and its SOURCECHANGE event, held for the new session.
+    private var upcomingMetadata: ConvivaMetadata? = null
 
     private var convivaVideoAnalytics: ConvivaVideoAnalytics
     private var convivaAdAnalytics: ConvivaAdAnalytics
@@ -180,7 +187,17 @@ class ConvivaHandler(
                 Log.d(TAG, "onSourceChange")
             }
             maybeReportPlaybackEnded()
+            currentSource = event.source
             customMetadata = mapOf("playbackPipeline" to "media3")
+            if (event.source == null && player.source == null) {
+                // The source was removed, so there is no new session to hold metadata for.
+                upcomingMetadata = null
+            } else if (!isSourceChangePending()) {
+                // Otherwise the source was replaced again, and its own SOURCECHANGE follows.
+                val heldMetadata = upcomingMetadata
+                upcomingMetadata = null
+                heldMetadata?.let { setContentInfo(it) }
+            }
         }
 
         onCurrentSourceChange = EventListener<CurrentSourceChangeEvent> { event ->
@@ -188,8 +205,8 @@ class ConvivaHandler(
                 Log.d(TAG, "onCurrentSourceChange ${event.currentSource?.src}")
             }
             // Do not override `encoding_type` value if already set by the customer.
-            val configuredEncodingType = customMetadata[CustomConstants.ENCODING_TYPE] ?:
-            convivaMetadata[CustomConstants.ENCODING_TYPE]
+            val configuredEncodingType = metadataForCurrentLoad()[CustomConstants.ENCODING_TYPE]
+                ?: convivaMetadata[CustomConstants.ENCODING_TYPE]
             val encodingType = configuredEncodingType ?: calculateEncodingType(event.currentSource)
             encodingType?.let {
                 setContentInfo(mutableMapOf(CustomConstants.ENCODING_TYPE to encodingType))
@@ -255,8 +272,25 @@ class ConvivaHandler(
         if (BuildConfig.DEBUG) {
             Log.d(TAG, "setContentInfo")
         }
+        if (isSourceChangePending()) {
+            // SOURCECHANGE is dispatched after the source setter returns. Until then, the session
+            // of the previous source is still open, so hold the metadata for the new session.
+            upcomingMetadata = upcomingMetadata.orEmpty() + metadata
+            return
+        }
         customMetadata = customMetadata + metadata
         convivaVideoAnalytics.setContentInfo(customMetadata)
+    }
+
+    private fun isSourceChangePending(): Boolean {
+        // The source setter clears `player.source` until SOURCECHANGE, also when the same source
+        // object is assigned again. Without a current source, the setter cannot be recognized, so
+        // metadata is always held for the next source.
+        return currentSource == null || player.source !== currentSource
+    }
+
+    private fun metadataForCurrentLoad(): ConvivaMetadata {
+        return if (isSourceChangePending()) upcomingMetadata.orEmpty() else customMetadata
     }
 
     fun setAdInfo(metadata: ConvivaMetadata) {
@@ -481,6 +515,10 @@ class ConvivaHandler(
         if (BuildConfig.DEBUG) {
             Log.d(TAG, "reportMetadata")
         }
+        if (isSourceChangePending()) {
+            // The metadata of the new source is reported once its session starts.
+            return
+        }
         val playerName = customMetadata[ConvivaSdkConstants.PLAYER_NAME]
             ?: convivaMetadata[ConvivaSdkConstants.PLAYER_NAME] ?: "THEOplayer"
         setContentInfo(
@@ -525,6 +563,7 @@ class ConvivaHandler(
         theoliveReporter?.destroy()
         adReporter?.destroy()
         customMetadata = mapOf()
+        upcomingMetadata = null
         convivaAdAnalytics.release()
         convivaVideoAnalytics.release()
         ConvivaAnalytics.release()
