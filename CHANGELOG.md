@@ -23,6 +23,8 @@
 * 🐛 Fixed an issue where a playback failure during an ad was reported to Conviva with the ad duration as the content length. ([#122](https://github.com/THEOplayer/android-connector/pull/122))
 * 🐛 Fixed an issue where ad breaks that failed before any ad started were reported to Conviva without an ad position, and failed OptiView Ads breaks were reported as Client Side. ([#121](https://github.com/THEOplayer/android-connector/pull/121))
 * 🐛 Fixed an issue where a stream URL set with `setContentInfo` or in the connector's metadata was replaced by the player's source URL.
+* 🐛 Fixed an issue where no bitrate was reported to Conviva for audio-only DASH streams or while the video track was disabled.
+* 🐛 Fixed an issue where bitrate values reported to Conviva were truncated instead of rounded to the nearest kbps.
 
 ### MediaSession
 
