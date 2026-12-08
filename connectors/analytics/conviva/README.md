@@ -94,3 +94,8 @@ convivaConnector?.destroy()
 
 Note:
 * After destroying a Conviva Connector instance, it can no longer be used. If needed, a new instance should be created.
+
+### Limitations
+
+* Average bitrate is not reported, as the Android SDK does not expose an average bandwidth for qualities.
+* Audio-only HLS streams report no bitrate, as the Android SDK does not expose their variants as audio qualities.
