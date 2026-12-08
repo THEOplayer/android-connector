@@ -493,11 +493,10 @@ class ConvivaHandler(
 
     override val contentAssetName: String
         get() {
-            return if (customMetadata.containsKey(ConvivaSdkConstants.ASSET_NAME)) {
-                customMetadata[ConvivaSdkConstants.ASSET_NAME] as String
-            } else {
-                player.source?.metadata?.get<String>("title") ?: "NA"
-            }
+            return customMetadata[ConvivaSdkConstants.ASSET_NAME] as? String
+                ?: convivaMetadata[ConvivaSdkConstants.ASSET_NAME] as? String
+                ?: player.source?.metadata?.get<String>("title")
+                ?: "NA"
         }
 
     /**
