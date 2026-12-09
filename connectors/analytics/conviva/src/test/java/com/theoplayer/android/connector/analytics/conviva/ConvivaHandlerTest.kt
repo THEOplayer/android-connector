@@ -690,6 +690,28 @@ class ConvivaHandlerTest {
         assertTrue(contentInfoCalls().none { it.containsKey("appKey") })
     }
 
+    // A then B assigned in one task before the connector is attached: both SOURCECHANGEs are
+    // still queued, and the stale A event must not consume the flag protecting B's bags.
+    @Test
+    fun handlerCreatedWithTwoQueuedSourceChanges_keepsMetadata() {
+        val sourceA = source(typedSource("a.m3u8", SourceType.HLS))
+        val sourceB = source(typedSource("b.m3u8", SourceType.HLS))
+        setSource(sourceA)
+        setSource(sourceB)
+        createHandler()
+        handler!!.setContentInfo(mapOf("appKey" to "v"))
+
+        currentsourcechange(sourceA.sources[0])
+        sourcechange(sourceA)
+        currentsourcechange(sourceB.sources[0])
+        sourcechange(sourceB)
+        clearInvocations(videoAnalytics)
+        play()
+        val order = inOrder(videoAnalytics)
+        order.verify(videoAnalytics).setContentInfo(argThat { this["appKey"] == "v" })
+        order.verify(videoAnalytics).reportPlaybackRequested(any())
+    }
+
     @Test
     fun metadataOfPreviousSource_isNotCarriedOver() {
         createHandler(mapOf(ConvivaSdkConstants.ASSET_NAME to "CtorAsset"))
