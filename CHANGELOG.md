@@ -25,6 +25,7 @@
 * 🐛 Fixed an issue where a stream URL set with `setContentInfo` or in the connector's metadata was replaced by the player's source URL.
 * 🐛 Fixed an issue where no bitrate was reported to Conviva for audio-only DASH streams or while the video track was disabled.
 * 🐛 Fixed an issue where bitrate values reported to Conviva were truncated instead of rounded to the nearest kbps.
+* 🐛 Fixed an issue where content metadata set right after setting a source, or in a source change listener added before the connector, was reported for the previous source and then discarded.
 
 ### MediaSession
 
