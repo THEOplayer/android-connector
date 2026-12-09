@@ -307,17 +307,18 @@ class ConvivaHandler(
         if (BuildConfig.DEBUG) {
             Log.d(TAG, "setContentInfo")
         }
-        if (isSourceChangePending()) {
+        val pending = isSourceChangePending()
+        if (pending) {
             resetUpcomingMetadataIfSuperseded()
             upcomingAppMetadata = upcomingAppMetadata + metadata
         } else {
             appMetadata = appMetadata + metadata
         }
-        updateContentInfo(metadata)
+        updateContentInfo(metadata, pending)
     }
 
-    private fun updateContentInfo(metadata: ConvivaMetadata) {
-        if (isSourceChangePending()) {
+    private fun updateContentInfo(metadata: ConvivaMetadata, pending: Boolean = isSourceChangePending()) {
+        if (pending) {
             // `sourcechange` is only dispatched after the source setter returns, so it arrives too
             // late to mark the boundary: metadata written in between already belongs to the
             // upcoming load. Hold it back instead of sending it to the still open session of the
@@ -331,11 +332,9 @@ class ConvivaHandler(
     }
 
     private fun isSourceChangePending(): Boolean {
-        // `player.source` already returns the newly assigned source right after the setter returns
-        // (measured on 11.17.1 devices), so the comparison below sees the pending assignment.
-        // The source setter resets `readyState` to HAVE_NOTHING; when the current load already had
-        // data, that also recognizes the same source object being assigned again (there is no
-        // EMPTIED event on Android).
+        // Right after the setter `player.source` already returns the newly assigned source
+        // (measured on 11.17.1); its `readyState` reset to HAVE_NOTHING also catches a same-object
+        // re-assignment once the load had data (there is no EMPTIED event on Android).
         return player.source !== currentSource ||
                 (player.readyState == ReadyState.HAVE_NOTHING && hasDataSinceSourceChange)
     }
@@ -596,6 +595,11 @@ class ConvivaHandler(
     private fun reportMetadata() {
         if (BuildConfig.DEBUG) {
             Log.d(TAG, "reportMetadata")
+        }
+        if (isSourceChangePending()) {
+            // e.g. a DURATIONCHANGE of the previous load dispatched while the change is pending:
+            // reporting now would stage the old load's metadata for the new source.
+            return
         }
         val playerName = customMetadata[ConvivaSdkConstants.PLAYER_NAME]
             ?: convivaMetadata[ConvivaSdkConstants.PLAYER_NAME] ?: "THEOplayer"
