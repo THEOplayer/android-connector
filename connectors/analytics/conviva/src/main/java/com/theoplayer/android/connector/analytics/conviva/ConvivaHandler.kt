@@ -68,8 +68,10 @@ class ConvivaHandler(
     private var upcomingSourceMetadata: ConvivaMetadata = mapOf()
     private var upcomingAppMetadata: ConvivaMetadata = mapOf()
     private var upcomingSource: SourceDescription? = null
-    private var currentSource: SourceDescription? = null
-    private var hasDataSinceSourceChange: Boolean = false
+    // The connector can be attached after the source was already set; adopt the load already in
+    // flight so its metadata is not mistaken for pending.
+    private var currentSource: SourceDescription? = player.source
+    private var hasDataSinceSourceChange: Boolean = player.readyState >= ReadyState.HAVE_METADATA
 
     private var convivaVideoAnalytics: ConvivaVideoAnalytics
     private var convivaAdAnalytics: ConvivaAdAnalytics
@@ -207,8 +209,9 @@ class ConvivaHandler(
             currentSource = event.source
             hasDataSinceSourceChange = false
             // Move the metadata held back for the new load into the current one, unless a newer
-            // source was assigned in between and superseded it.
-            val promoted = upcomingSource === player.source
+            // source was assigned in between and superseded it. On `source = null` there is no new
+            // load to promote to: drop the staged bags along with the current app metadata.
+            val promoted = event.source != null && upcomingSource === event.source
             customMetadata = mapOf("playbackPipeline" to "media3") +
                 (if (promoted) upcomingSourceMetadata else mapOf())
             appMetadata = if (promoted) upcomingAppMetadata else mapOf()
