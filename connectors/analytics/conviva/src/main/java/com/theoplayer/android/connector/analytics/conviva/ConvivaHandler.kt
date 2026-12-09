@@ -331,6 +331,8 @@ class ConvivaHandler(
     }
 
     private fun isSourceChangePending(): Boolean {
+        // `player.source` already returns the newly assigned source right after the setter returns
+        // (measured on 11.17.1 devices), so the comparison below sees the pending assignment.
         // The source setter resets `readyState` to HAVE_NOTHING; when the current load already had
         // data, that also recognizes the same source object being assigned again (there is no
         // EMPTIED event on Android).
@@ -548,6 +550,9 @@ class ConvivaHandler(
             // "play" for the first time, to accurately attribute metadata to the video asset.
             reportMetadata()
 
+            // The session starts with the constructor metadata passed here; content info set just
+            // before (e.g. the asset name) is applied right after and shows as an asset update in
+            // the session timeline. Web behaves the same.
             convivaVideoAnalytics.reportPlaybackRequested(convivaMetadata)
 
             if (supportsLiveMetrics) {
