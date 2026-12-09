@@ -501,7 +501,6 @@ class ConvivaHandlerTest {
     @Test
     fun streamUrlFromConstructorMetadata_isReported() {
         createHandler(mapOf(ConvivaSdkConstants.STREAM_URL to APP_STREAM_URL))
-        sourcechange()
         play()
         durationchange(CONTENT_DURATION.toDouble())
         val urls = streamUrlCalls()
@@ -512,7 +511,6 @@ class ConvivaHandlerTest {
     @Test
     fun noStreamUrlMetadata_reportsPlayerSrc() {
         createHandler()
-        sourcechange()
         play()
         durationchange(CONTENT_DURATION.toDouble())
         val urls = streamUrlCalls()
@@ -523,7 +521,6 @@ class ConvivaHandlerTest {
     @Test
     fun assetNameFromConstructorMetadata_isReported() {
         createHandler(mapOf(ConvivaSdkConstants.ASSET_NAME to "CtorAsset"))
-        sourcechange()
         play()
         assertEquals("CtorAsset", contentInfoCalls().last()[ConvivaSdkConstants.ASSET_NAME])
     }
@@ -531,7 +528,6 @@ class ConvivaHandlerTest {
     @Test
     fun assetNameFromSetContentInfo_winsOverConstructor() {
         createHandler(mapOf(ConvivaSdkConstants.ASSET_NAME to "CtorAsset"))
-        sourcechange()
         handler!!.setContentInfo(mapOf(ConvivaSdkConstants.ASSET_NAME to "AppAsset"))
         play()
         assertEquals("AppAsset", contentInfoCalls().last()[ConvivaSdkConstants.ASSET_NAME])
@@ -729,6 +725,13 @@ class ConvivaHandlerTest {
         assertTrue(contentInfoCalls().none { it.containsKey("orphan") })
         sourcechange(null)
 
+        // The null SOURCECHANGE itself clears the bags; a later write reaches the SDK without
+        // resurfacing the staged `orphan` key.
+        clearInvocations(videoAnalytics)
+        handler!!.setContentInfo(mapOf("afterNull" to "x"))
+        assertTrue(contentInfoCalls().any { it.containsKey("afterNull") })
+        assertTrue(contentInfoCalls().none { it.containsKey("orphan") })
+
         val sourceC = source(typedSource("c.m3u8"))
         setSource(sourceC)
         sourcechange(sourceC)
@@ -736,6 +739,34 @@ class ConvivaHandlerTest {
         play()
         assertTrue(contentInfoCalls().none { it.containsKey("orphan") })
         assertTrue(contentInfoCalls().none { it.containsKey("staleKey") })
+    }
+
+    // The connector can be attached after the source was already set; no SOURCECHANGE follows.
+    @Test
+    fun handlerCreatedAfterSourceWasSet_reportsMetadata() {
+        createHandler(mapOf(ConvivaSdkConstants.ASSET_NAME to "CtorAsset"))
+        play()
+        handler!!.setContentInfo(mapOf("appKey" to "v"))
+        durationchange(CONTENT_DURATION.toDouble())
+        val calls = contentInfoCalls()
+        assertTrue(calls.isNotEmpty())
+        assertEquals("CtorAsset", calls.last()[ConvivaSdkConstants.ASSET_NAME])
+        assertEquals("content.m3u8", calls.last()[ConvivaSdkConstants.STREAM_URL])
+        assertTrue(calls.any { it["appKey"] == "v" })
+    }
+
+    @Test
+    fun handlerCreatedAfterSourceWasSet_sameSourceReassigned_stagesMetadata() {
+        readyState = ReadyState.HAVE_ENOUGH_DATA
+        createHandler()
+        // Re-assigning the same object resets `readyState` synchronously.
+        setSource(playerSource)
+        handler!!.setContentInfo(mapOf("appKey" to "b"))
+        assertTrue(contentInfoCalls().none { it.containsKey("appKey") })
+
+        sourcechange()
+        play()
+        verify(videoAnalytics).setContentInfo(argThat { this["appKey"] == "b" })
     }
 
     @Test
