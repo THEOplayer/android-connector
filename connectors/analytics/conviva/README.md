@@ -77,6 +77,8 @@ convivaConnector.setContentInfo(hashMapOf(
 ))
 ```
 
+Or, from a `SOURCECHANGE` listener:
+
 ```kotlin
 theoplayerView.player.addEventListener(PlayerEventTypes.SOURCECHANGE) {
     convivaConnector.setContentInfo(hashMapOf(
