@@ -594,6 +594,7 @@ class ConvivaHandlerTest {
         val order = inOrder(videoAnalytics)
         order.verify(videoAnalytics).reportPlaybackEnded()
         order.verify(videoAnalytics).setContentInfo(argThat { containsKey("appKey") })
+        order.verify(videoAnalytics).reportPlaybackRequested(any())
     }
 
     @Test
@@ -613,6 +614,7 @@ class ConvivaHandlerTest {
         val order = inOrder(videoAnalytics)
         order.verify(videoAnalytics).reportPlaybackEnded()
         order.verify(videoAnalytics).setContentInfo(argThat { containsKey("appKey") })
+        order.verify(videoAnalytics).reportPlaybackRequested(any())
     }
 
     @Test
@@ -631,6 +633,7 @@ class ConvivaHandlerTest {
         val order = inOrder(videoAnalytics)
         order.verify(videoAnalytics).reportPlaybackEnded()
         order.verify(videoAnalytics).setContentInfo(argThat { containsKey("appKey") })
+        order.verify(videoAnalytics).reportPlaybackRequested(any())
     }
 
     @Test
@@ -655,6 +658,36 @@ class ConvivaHandlerTest {
         assertTrue(contentInfoCalls().isNotEmpty())
         assertTrue(contentInfoCalls().none { it[ConvivaSdkConstants.ASSET_NAME] == "AssetA" })
         assertTrue(contentInfoCalls().none { it[ConvivaSdkConstants.STREAM_URL] == "a.m3u8" })
+    }
+
+    // The connector can be attached while the first source's SOURCECHANGE is still queued.
+    @Test
+    fun handlerCreatedWhileInitialSourceChangePending_keepsMetadata() {
+        createHandler()
+        handler!!.setContentInfo(mapOf("appKey" to "v"))
+        currentsourcechange(typedSource("content.m3u8", SourceType.HLS))
+        sourcechange()
+        // The adopted load's SOURCECHANGE must not wipe the bags written for it.
+        clearInvocations(videoAnalytics)
+        play()
+        val order = inOrder(videoAnalytics)
+        order.verify(videoAnalytics).setContentInfo(argThat { this["appKey"] == "v" })
+        order.verify(videoAnalytics).reportPlaybackRequested(any())
+    }
+
+    @Test
+    fun handlerCreatedWhileInitialSourceChangePending_supersededSourceDropsIt() {
+        createHandler()
+        handler!!.setContentInfo(mapOf("appKey" to "x"))
+        val sourceY = source(typedSource("y.m3u8", SourceType.HLS))
+        setSource(sourceY)
+        // The adopted source's queued event arrives after Y was already assigned and is skipped.
+        sourcechange(playerSource)
+        currentsourcechange(sourceY.sources[0])
+        sourcechange(sourceY)
+        clearInvocations(videoAnalytics)
+        play()
+        assertTrue(contentInfoCalls().none { it.containsKey("appKey") })
     }
 
     @Test
@@ -731,6 +764,7 @@ class ConvivaHandlerTest {
         val order = inOrder(videoAnalytics)
         order.verify(videoAnalytics).reportPlaybackEnded()
         order.verify(videoAnalytics).setContentInfo(argThat { containsKey("appKey") })
+        order.verify(videoAnalytics).reportPlaybackRequested(any())
         // The stale CURRENTSOURCECHANGE for A staged "HLS", the one for B overwrote it.
         assertTrue(contentInfoCalls().any { it[CustomConstants.ENCODING_TYPE] == "DASH" })
         assertTrue(contentInfoCalls().none { it[CustomConstants.ENCODING_TYPE] == "HLS" })
