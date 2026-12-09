@@ -425,9 +425,9 @@ class ConvivaHandler(
             player.videoWidth,
             player.videoHeight
         )
+        val videoQuality = player.videoTracks.firstOrNull { it.isEnabled }?.activeQuality
         // Before HAVE_FUTURE_DATA the active audio quality may be the initial pick, not what
         // actually plays.
-        val videoQuality = player.videoTracks.firstOrNull { it.isEnabled }?.activeQuality
         val audioQuality = player.audioTracks.firstOrNull { it.isEnabled }?.activeQuality
             ?.takeIf { player.readyState >= ReadyState.HAVE_FUTURE_DATA }
         (videoQuality ?: audioQuality)?.let { quality ->
