@@ -21,6 +21,7 @@ import com.theoplayer.android.api.event.ads.AdEvent
 import com.theoplayer.android.api.event.player.*
 import com.theoplayer.android.api.player.Player
 import com.theoplayer.android.api.player.ReadyState
+import com.theoplayer.android.api.source.SourceDescription
 import com.theoplayer.android.connector.analytics.conviva.ads.AdReporter
 import com.theoplayer.android.connector.analytics.conviva.live.LiveReporter
 import com.theoplayer.android.connector.analytics.conviva.theolive.THEOliveReporter
@@ -63,6 +64,12 @@ class ConvivaHandler(
     private lateinit var lifecycleObserver: LifecycleObserver
     private val mainHandler = Handler(Looper.getMainLooper())
     private var customMetadata: ConvivaMetadata = mapOf()
+    private var appMetadata: ConvivaMetadata = mapOf()
+    private var upcomingSourceMetadata: ConvivaMetadata = mapOf()
+    private var upcomingAppMetadata: ConvivaMetadata = mapOf()
+    private var upcomingSource: SourceDescription? = null
+    private var currentSource: SourceDescription? = null
+    private var hasDataSinceSourceChange: Boolean = false
 
     private var convivaVideoAnalytics: ConvivaVideoAnalytics
     private var convivaAdAnalytics: ConvivaAdAnalytics
@@ -87,6 +94,7 @@ class ConvivaHandler(
     private val onSegmentNotFound: EventListener<SegmentNotFoundEvent>
     private val onCurrentSourceChange: EventListener<CurrentSourceChangeEvent>
     private val onSourceChange: EventListener<SourceChangeEvent>
+    private val onLoadedMetadata: EventListener<LoadedMetadataEvent>
     private val onEnded: EventListener<EndedEvent>
     private val onDurationChange: EventListener<DurationChangeEvent>
     private val onTimeUpdate: EventListener<TimeUpdateEvent>
@@ -191,7 +199,22 @@ class ConvivaHandler(
                 Log.d(TAG, "onSourceChange")
             }
             maybeReportPlaybackEnded()
-            customMetadata = mapOf("playbackPipeline" to "media3")
+            if (event.source !== player.source) {
+                // A newer source was assigned before this event was dispatched; its own
+                // SOURCECHANGE will follow and promote the metadata staged for it.
+                return@EventListener
+            }
+            currentSource = event.source
+            hasDataSinceSourceChange = false
+            // Move the metadata held back for the new load into the current one, unless a newer
+            // source was assigned in between and superseded it.
+            val promoted = upcomingSource === player.source
+            customMetadata = mapOf("playbackPipeline" to "media3") +
+                (if (promoted) upcomingSourceMetadata else mapOf())
+            appMetadata = if (promoted) upcomingAppMetadata else mapOf()
+            upcomingSource = null
+            upcomingSourceMetadata = mapOf()
+            upcomingAppMetadata = mapOf()
         }
 
         onCurrentSourceChange = EventListener<CurrentSourceChangeEvent> { event ->
@@ -199,12 +222,16 @@ class ConvivaHandler(
                 Log.d(TAG, "onCurrentSourceChange ${event.currentSource?.src}")
             }
             // Do not override `encoding_type` value if already set by the customer.
-            val configuredEncodingType = customMetadata[CustomConstants.ENCODING_TYPE] ?:
+            val configuredEncodingType = appMetadataForCurrentLoad()[CustomConstants.ENCODING_TYPE] ?:
             convivaMetadata[CustomConstants.ENCODING_TYPE]
             val encodingType = configuredEncodingType ?: calculateEncodingType(event.currentSource)
             encodingType?.let {
-                setContentInfo(mutableMapOf(CustomConstants.ENCODING_TYPE to encodingType))
+                updateContentInfo(mutableMapOf(CustomConstants.ENCODING_TYPE to encodingType))
             }
+        }
+
+        onLoadedMetadata = EventListener<LoadedMetadataEvent> {
+            hasDataSinceSourceChange = true
         }
 
         onEnded = EventListener<EndedEvent> {
@@ -275,8 +302,51 @@ class ConvivaHandler(
         if (BuildConfig.DEBUG) {
             Log.d(TAG, "setContentInfo")
         }
+        if (isSourceChangePending()) {
+            resetUpcomingMetadataIfSuperseded()
+            upcomingAppMetadata = upcomingAppMetadata + metadata
+        } else {
+            appMetadata = appMetadata + metadata
+        }
+        updateContentInfo(metadata)
+    }
+
+    private fun updateContentInfo(metadata: ConvivaMetadata) {
+        if (isSourceChangePending()) {
+            // `sourcechange` is only dispatched after the source setter returns, so it arrives too
+            // late to mark the boundary: metadata written in between already belongs to the
+            // upcoming load. Hold it back instead of sending it to the still open session of the
+            // previous load.
+            resetUpcomingMetadataIfSuperseded()
+            upcomingSourceMetadata = upcomingSourceMetadata + metadata
+            return
+        }
         customMetadata = customMetadata + metadata
         convivaVideoAnalytics.setContentInfo(customMetadata)
+    }
+
+    private fun isSourceChangePending(): Boolean {
+        // The source setter resets `readyState` to HAVE_NOTHING; when the current load already had
+        // data, that also recognizes the same source object being assigned again (there is no
+        // EMPTIED event on Android).
+        return player.source !== currentSource ||
+                (player.readyState == ReadyState.HAVE_NOTHING && hasDataSinceSourceChange)
+    }
+
+    private fun resetUpcomingMetadataIfSuperseded() {
+        // A newer source assigned before `sourcechange` supersedes metadata held for an earlier one.
+        if (player.source !== upcomingSource) {
+            upcomingSource = player.source
+            upcomingSourceMetadata = mapOf()
+            upcomingAppMetadata = mapOf()
+        }
+    }
+
+    private fun appMetadataForCurrentLoad(): ConvivaMetadata {
+        if (!isSourceChangePending()) {
+            return appMetadata
+        }
+        return if (upcomingSource === player.source) upcomingAppMetadata else mapOf()
     }
 
     fun setAdInfo(metadata: ConvivaMetadata) {
@@ -338,6 +408,7 @@ class ConvivaHandler(
         player.addEventListener(PlayerEventTypes.SEGMENTNOTFOUND, onSegmentNotFound)
         player.addEventListener(PlayerEventTypes.SOURCECHANGE, onSourceChange)
         player.addEventListener(PlayerEventTypes.CURRENTSOURCECHANGE, onCurrentSourceChange)
+        player.addEventListener(PlayerEventTypes.LOADEDMETADATA, onLoadedMetadata)
         player.addEventListener(PlayerEventTypes.ENDED, onEnded)
         player.addEventListener(PlayerEventTypes.DURATIONCHANGE, onDurationChange)
         player.addEventListener(PlayerEventTypes.TIMEUPDATE, onTimeUpdate)
@@ -383,6 +454,7 @@ class ConvivaHandler(
         player.removeEventListener(PlayerEventTypes.SEGMENTNOTFOUND, onSegmentNotFound)
         player.removeEventListener(PlayerEventTypes.SOURCECHANGE, onSourceChange)
         player.removeEventListener(PlayerEventTypes.CURRENTSOURCECHANGE, onCurrentSourceChange)
+        player.removeEventListener(PlayerEventTypes.LOADEDMETADATA, onLoadedMetadata)
         player.removeEventListener(PlayerEventTypes.ENDED, onEnded)
         player.removeEventListener(PlayerEventTypes.DURATIONCHANGE, onDurationChange)
         player.removeEventListener(PlayerEventTypes.TIMEUPDATE, onTimeUpdate)
@@ -519,7 +591,7 @@ class ConvivaHandler(
             ?: convivaMetadata[ConvivaSdkConstants.PLAYER_NAME] ?: "THEOplayer"
         val streamUrl = customMetadata[ConvivaSdkConstants.STREAM_URL]
             ?: convivaMetadata[ConvivaSdkConstants.STREAM_URL] ?: player.src ?: ""
-        setContentInfo(
+        updateContentInfo(
             buildMap {
                 put(ConvivaSdkConstants.STREAM_URL, streamUrl)
                 put(ConvivaSdkConstants.ASSET_NAME, contentAssetName)
@@ -588,6 +660,12 @@ class ConvivaHandler(
         theoliveReporter?.destroy()
         adReporter?.destroy()
         customMetadata = mapOf()
+        appMetadata = mapOf()
+        upcomingSourceMetadata = mapOf()
+        upcomingAppMetadata = mapOf()
+        upcomingSource = null
+        currentSource = null
+        hasDataSinceSourceChange = false
         convivaAdAnalytics.release()
         convivaVideoAnalytics.release()
         ConvivaAnalytics.release()
