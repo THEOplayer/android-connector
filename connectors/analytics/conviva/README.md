@@ -43,7 +43,7 @@ private fun setupConviva() {
 ### Using multiple players
 
 Each player needs its own `ConvivaConnector`. The Conviva SDK itself is shared by all connectors in the app:
-it is initialised by the first connector that is created, and released when the last one is destroyed.
+it is initialized by the first connector that is created, and released when the last one is destroyed.
 This means the SDK configuration (customer key, debug mode and gateway URL) is app-wide:
 the `ConvivaConfiguration` of the first connector is used, and the configuration passed to
 connectors created while another one is still alive is ignored.
