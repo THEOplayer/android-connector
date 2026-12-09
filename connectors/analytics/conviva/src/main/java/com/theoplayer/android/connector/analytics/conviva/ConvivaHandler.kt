@@ -208,13 +208,13 @@ class ConvivaHandler(
                 Log.d(TAG, "onSourceChange")
             }
             maybeReportPlaybackEnded()
-            val adoptedLoad = awaitingInitialSourceChange
-            awaitingInitialSourceChange = false
             if (event.source !== player.source) {
                 // A newer source was assigned before this event was dispatched; its own
                 // SOURCECHANGE will follow and promote the metadata staged for it.
                 return@EventListener
             }
+            val adoptedLoad = awaitingInitialSourceChange
+            awaitingInitialSourceChange = false
             if (adoptedLoad && event.source === currentSource) {
                 customMetadata = mapOf("playbackPipeline" to "media3") + customMetadata
                 return@EventListener
