@@ -73,6 +73,11 @@ class ConvivaHandler(
     private var currentSource: SourceDescription? = player.source
     private var hasDataSinceSourceChange: Boolean = player.readyState >= ReadyState.HAVE_METADATA
 
+    // Attached while the adopted load's own SOURCECHANGE is still queued: that event must not
+    // reset the metadata bags that were already written for it.
+    private var awaitingInitialSourceChange: Boolean =
+        player.source != null && player.readyState == ReadyState.HAVE_NOTHING
+
     private var convivaVideoAnalytics: ConvivaVideoAnalytics
     private var convivaAdAnalytics: ConvivaAdAnalytics
 
@@ -203,9 +208,15 @@ class ConvivaHandler(
                 Log.d(TAG, "onSourceChange")
             }
             maybeReportPlaybackEnded()
+            val adoptedLoad = awaitingInitialSourceChange
+            awaitingInitialSourceChange = false
             if (event.source !== player.source) {
                 // A newer source was assigned before this event was dispatched; its own
                 // SOURCECHANGE will follow and promote the metadata staged for it.
+                return@EventListener
+            }
+            if (adoptedLoad && event.source === currentSource) {
+                customMetadata = mapOf("playbackPipeline" to "media3") + customMetadata
                 return@EventListener
             }
             currentSource = event.source
@@ -237,6 +248,7 @@ class ConvivaHandler(
 
         onLoadedMetadata = EventListener<LoadedMetadataEvent> {
             hasDataSinceSourceChange = true
+            awaitingInitialSourceChange = false
         }
 
         onEnded = EventListener<EndedEvent> {
