@@ -635,6 +635,30 @@ class ConvivaHandlerTest {
     }
 
     @Test
+    fun metadataReportedWhilePending_isNotCarriedToNewSession() {
+        createHandler()
+        play()
+        handler!!.setContentInfo(
+            mapOf(
+                ConvivaSdkConstants.ASSET_NAME to "AssetA",
+                ConvivaSdkConstants.STREAM_URL to "a.m3u8"
+            )
+        )
+        val sourceB = source(typedSource("b.mpd", SourceType.DASH))
+        setSource(sourceB)
+        // A DURATIONCHANGE of the previous load can be dispatched while the change is pending;
+        // the metadata it reports belongs to the old session and must not be staged for B.
+        durationchange(CONTENT_DURATION.toDouble())
+
+        sourcechange(sourceB)
+        clearInvocations(videoAnalytics)
+        play()
+        assertTrue(contentInfoCalls().isNotEmpty())
+        assertTrue(contentInfoCalls().none { it[ConvivaSdkConstants.ASSET_NAME] == "AssetA" })
+        assertTrue(contentInfoCalls().none { it[ConvivaSdkConstants.STREAM_URL] == "a.m3u8" })
+    }
+
+    @Test
     fun metadataOfPreviousSource_isNotCarriedOver() {
         createHandler(mapOf(ConvivaSdkConstants.ASSET_NAME to "CtorAsset"))
         sourcechange()
