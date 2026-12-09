@@ -205,7 +205,6 @@ class ConvivaHandlerTest {
     }
 
     private fun sourcechange(source: SourceDescription? = playerSource) {
-        readyState = ReadyState.HAVE_ENOUGH_DATA
         playerEvents.dispatchEvent(PlayerEventTypes.SOURCECHANGE, mock<SourceChangeEvent> {
             on { this.source } doReturn source
         })
