@@ -15,7 +15,9 @@ import com.theoplayer.android.api.event.EventListener
 import com.theoplayer.android.api.event.EventType
 import com.theoplayer.android.api.event.ads.AdEvent
 import com.theoplayer.android.api.event.ads.AdIntegrationKind
+import com.theoplayer.android.api.event.player.CurrentSourceChangeEvent
 import com.theoplayer.android.api.event.player.DurationChangeEvent
+import com.theoplayer.android.api.event.player.LoadedMetadataEvent
 import com.theoplayer.android.api.event.player.PlayEvent
 import com.theoplayer.android.api.event.player.PlayerEvent
 import com.theoplayer.android.api.event.player.PlayerEventTypes
@@ -35,6 +37,7 @@ import com.theoplayer.android.api.timerange.TimeRange
 import com.theoplayer.android.api.timerange.TimeRanges
 import com.theoplayer.android.api.ads.theoads.theoAds
 import com.theoplayer.android.api.source.SourceDescription
+import com.theoplayer.android.api.source.SourceType
 import com.theoplayer.android.api.source.TypedSource
 import com.theoplayer.android.api.source.addescription.AdDescription
 import com.theoplayer.android.api.source.metadata.MetadataDescription
@@ -45,11 +48,13 @@ import org.junit.Before
 import org.junit.Test
 import org.mockito.MockedStatic
 import org.mockito.Mockito.atLeast
+import org.mockito.Mockito.clearInvocations
 import org.mockito.Mockito.inOrder
 import org.mockito.Mockito.mockStatic
 import org.mockito.Mockito.never
 import org.mockito.Mockito.verify
 import org.mockito.kotlin.any
+import org.mockito.kotlin.argThat
 import org.mockito.kotlin.argumentCaptor
 import org.mockito.kotlin.doReturn
 import org.mockito.kotlin.eq
@@ -83,6 +88,8 @@ class ConvivaHandlerTest {
     private var videoTracks: MediaTrackList<VideoQuality> = FakeTrackList(emptyList())
     private var audioTracks: MediaTrackList<AudioQuality> = FakeTrackList(emptyList())
     private var readyState: ReadyState = ReadyState.HAVE_NOTHING
+    private var playerSource: SourceDescription? = null
+    private var playerSrc: String? = "content.m3u8"
 
     private fun adBreak(kind: AdIntegrationKind, timeOffset: Int = 0): AdBreak = mock {
         on { this.timeOffset } doReturn timeOffset
@@ -102,6 +109,7 @@ class ConvivaHandlerTest {
             on { this.ads } doReturn emptyList<AdDescription>()
             on { metadata } doReturn MetadataDescription(mutableMapOf("title" to "Content"))
         }
+        playerSource = source
         val abrStrategy = mock<AbrStrategyConfiguration> {
             on { type } doReturn AbrStrategyType.BANDWIDTH
             on { metadata } doReturn null
@@ -117,10 +125,10 @@ class ConvivaHandlerTest {
             on { this.network } doReturn network
             on { this.theoLive } doReturn theoLive
             on { this.abr } doReturn abr
-            on { this.source } doReturn source
-            on { readyState } doReturn ReadyState.HAVE_NOTHING
-            on { src } doReturn "content.m3u8"
+
         }
+        whenever(player.source).thenAnswer { playerSource }
+        whenever(player.src).thenAnswer { playerSrc }
         whenever(player.duration).thenAnswer { duration }
         whenever(player.videoTracks).thenAnswer { videoTracks }
         whenever(player.audioTracks).thenAnswer { audioTracks }
@@ -196,8 +204,40 @@ class ConvivaHandlerTest {
         playerEvents.dispatchEvent(PlayerEventTypes.TIMEUPDATE, mock<TimeUpdateEvent>())
     }
 
-    private fun sourcechange() {
-        playerEvents.dispatchEvent(PlayerEventTypes.SOURCECHANGE, mock<SourceChangeEvent>())
+    private fun sourcechange(source: SourceDescription? = playerSource) {
+        readyState = ReadyState.HAVE_ENOUGH_DATA
+        playerEvents.dispatchEvent(PlayerEventTypes.SOURCECHANGE, mock<SourceChangeEvent> {
+            on { this.source } doReturn source
+        })
+    }
+
+    private fun currentsourcechange(currentSource: TypedSource?) {
+        playerEvents.dispatchEvent(PlayerEventTypes.CURRENTSOURCECHANGE, mock<CurrentSourceChangeEvent> {
+            on { this.currentSource } doReturn currentSource
+        })
+    }
+
+    private fun loadedmetadata() {
+        readyState = ReadyState.HAVE_ENOUGH_DATA
+        playerEvents.dispatchEvent(PlayerEventTypes.LOADEDMETADATA, mock<LoadedMetadataEvent>())
+    }
+
+    private fun typedSource(src: String, type: SourceType? = null): TypedSource = mock {
+        on { this.src } doReturn src
+        on { this.type } doReturn type
+    }
+
+    private fun source(vararg sources: TypedSource): SourceDescription = mock {
+        on { this.sources } doReturn sources.toList()
+        on { ads } doReturn emptyList<AdDescription>()
+        on { metadata } doReturn MetadataDescription(mutableMapOf())
+    }
+
+    // The source setter synchronously resets `readyState`; SOURCECHANGE is dispatched later.
+    private fun setSource(source: SourceDescription?) {
+        playerSource = source
+        playerSrc = source?.sources?.firstOrNull()?.src
+        readyState = ReadyState.HAVE_NOTHING
     }
 
     private fun videoQuality(bandwidth: Long, frameRate: Double = 0.0): VideoQuality = mock {
@@ -461,6 +501,7 @@ class ConvivaHandlerTest {
     @Test
     fun streamUrlFromConstructorMetadata_isReported() {
         createHandler(mapOf(ConvivaSdkConstants.STREAM_URL to APP_STREAM_URL))
+        sourcechange()
         play()
         durationchange(CONTENT_DURATION.toDouble())
         val urls = streamUrlCalls()
@@ -471,6 +512,7 @@ class ConvivaHandlerTest {
     @Test
     fun noStreamUrlMetadata_reportsPlayerSrc() {
         createHandler()
+        sourcechange()
         play()
         durationchange(CONTENT_DURATION.toDouble())
         val urls = streamUrlCalls()
@@ -481,6 +523,7 @@ class ConvivaHandlerTest {
     @Test
     fun assetNameFromConstructorMetadata_isReported() {
         createHandler(mapOf(ConvivaSdkConstants.ASSET_NAME to "CtorAsset"))
+        sourcechange()
         play()
         assertEquals("CtorAsset", contentInfoCalls().last()[ConvivaSdkConstants.ASSET_NAME])
     }
@@ -488,6 +531,7 @@ class ConvivaHandlerTest {
     @Test
     fun assetNameFromSetContentInfo_winsOverConstructor() {
         createHandler(mapOf(ConvivaSdkConstants.ASSET_NAME to "CtorAsset"))
+        sourcechange()
         handler!!.setContentInfo(mapOf(ConvivaSdkConstants.ASSET_NAME to "AppAsset"))
         play()
         assertEquals("AppAsset", contentInfoCalls().last()[ConvivaSdkConstants.ASSET_NAME])
@@ -536,5 +580,185 @@ class ConvivaHandlerTest {
         readyState = ReadyState.HAVE_METADATA
         handler!!.onUpdate()
         verify(videoAnalytics, never()).reportPlaybackMetric(eq(ConvivaSdkConstants.PLAYBACK.BITRATE), any())
+    }
+
+    @Test
+    fun metadataRightAfterSetter_isReportedForNewSession() {
+        createHandler()
+        sourcechange()
+        play()
+        val sourceB = source(typedSource("b.m3u8"))
+        setSource(sourceB)
+        handler!!.setContentInfo(mapOf("appKey" to "b"))
+        // The change is still pending: nothing may reach the previous session.
+        assertTrue(contentInfoCalls().none { it.containsKey("appKey") })
+
+        sourcechange(sourceB)
+        play()
+        durationchange(CONTENT_DURATION.toDouble())
+        val order = inOrder(videoAnalytics)
+        order.verify(videoAnalytics).reportPlaybackEnded()
+        order.verify(videoAnalytics).setContentInfo(argThat { containsKey("appKey") })
+    }
+
+    @Test
+    fun metadataInEarlierSourceChangeListener_isReportedForNewSession() {
+        // The app listener is registered before the connector, so it runs first.
+        player.addEventListener(PlayerEventTypes.SOURCECHANGE) {
+            handler!!.setContentInfo(mapOf("appKey" to "b"))
+        }
+        createHandler()
+        sourcechange()
+        play()
+        val sourceB = source(typedSource("b.m3u8"))
+        setSource(sourceB)
+        sourcechange(sourceB)
+        play()
+        durationchange(CONTENT_DURATION.toDouble())
+        val order = inOrder(videoAnalytics)
+        order.verify(videoAnalytics).reportPlaybackEnded()
+        order.verify(videoAnalytics).setContentInfo(argThat { containsKey("appKey") })
+    }
+
+    @Test
+    fun metadataInLaterSourceChangeListener_isReportedForNewSession() {
+        createHandler()
+        player.addEventListener(PlayerEventTypes.SOURCECHANGE) {
+            handler!!.setContentInfo(mapOf("appKey" to "b"))
+        }
+        sourcechange()
+        play()
+        val sourceB = source(typedSource("b.m3u8"))
+        setSource(sourceB)
+        sourcechange(sourceB)
+        play()
+        durationchange(CONTENT_DURATION.toDouble())
+        val order = inOrder(videoAnalytics)
+        order.verify(videoAnalytics).reportPlaybackEnded()
+        order.verify(videoAnalytics).setContentInfo(argThat { containsKey("appKey") })
+    }
+
+    @Test
+    fun metadataOfPreviousSource_isNotCarriedOver() {
+        createHandler(mapOf(ConvivaSdkConstants.ASSET_NAME to "CtorAsset"))
+        sourcechange()
+        play()
+        handler!!.setContentInfo(mapOf("staleKey" to "staleValue"))
+
+        val sourceB = source(typedSource("b.m3u8"))
+        setSource(sourceB)
+        sourcechange(sourceB)
+        play()
+        clearInvocations(videoAnalytics)
+        durationchange(CONTENT_DURATION.toDouble())
+        val calls = contentInfoCalls()
+        assertTrue(calls.none { it.containsKey("staleKey") })
+        assertEquals("media3", calls.last()["playbackPipeline"])
+        assertEquals("CtorAsset", calls.last()[ConvivaSdkConstants.ASSET_NAME])
+    }
+
+    @Test
+    fun sameSourceReassignedAfterData_startsNewLoad() {
+        createHandler()
+        sourcechange()
+        play()
+        loadedmetadata()
+        handler!!.setContentInfo(mapOf("staleKey" to "staleValue"))
+
+        // Re-assigning the same object resets `readyState` synchronously.
+        readyState = ReadyState.HAVE_NOTHING
+        handler!!.setContentInfo(mapOf(ConvivaSdkConstants.ASSET_NAME to "Reloaded"))
+        assertTrue(contentInfoCalls().none { it[ConvivaSdkConstants.ASSET_NAME] == "Reloaded" })
+
+        sourcechange()
+        clearInvocations(videoAnalytics)
+        play()
+        verify(videoAnalytics).setContentInfo(argThat { this[ConvivaSdkConstants.ASSET_NAME] == "Reloaded" })
+        assertTrue(contentInfoCalls().none { it.containsKey("staleKey") })
+    }
+
+    @Test
+    fun sameSourceReassignedBeforeData_isNotDetected() {
+        createHandler()
+        sourcechange()
+        play()
+        // Known limit: re-assigning the same object before LOADEDMETADATA cannot be detected,
+        // `readyState` is already HAVE_NOTHING and there is no EMPTIED event on Android. The
+        // write is not held back and reaches the still open session of the previous load.
+        readyState = ReadyState.HAVE_NOTHING
+        handler!!.setContentInfo(mapOf("appKey" to "b"))
+        verify(videoAnalytics).setContentInfo(argThat { this["appKey"] == "b" })
+    }
+
+    @Test
+    fun metadataSetAfterSupersededSource_isKept() {
+        createHandler()
+        sourcechange()
+        play()
+        // A then B in one main-thread task: two queued SOURCECHANGE events follow, the first
+        // carrying the already superseded source A.
+        val sourceA = source(typedSource("a.m3u8", SourceType.HLS))
+        val sourceB = source(typedSource("b.mpd", SourceType.DASH))
+        setSource(sourceA)
+        setSource(sourceB)
+        handler!!.setContentInfo(mapOf("appKey" to "b"))
+        assertTrue(contentInfoCalls().none { it.containsKey("appKey") })
+
+        currentsourcechange(sourceA.sources[0])
+        sourcechange(sourceA)
+        currentsourcechange(sourceB.sources[0])
+        sourcechange(sourceB)
+        play()
+        val order = inOrder(videoAnalytics)
+        order.verify(videoAnalytics).reportPlaybackEnded()
+        order.verify(videoAnalytics).setContentInfo(argThat { containsKey("appKey") })
+        // The stale CURRENTSOURCECHANGE for A staged "HLS", the one for B overwrote it.
+        assertTrue(contentInfoCalls().any { it[CustomConstants.ENCODING_TYPE] == "DASH" })
+        assertTrue(contentInfoCalls().none { it[CustomConstants.ENCODING_TYPE] == "HLS" })
+    }
+
+    @Test
+    fun sourceSetToNull_clearsMetadata() {
+        createHandler()
+        sourcechange()
+        play()
+        handler!!.setContentInfo(mapOf("staleKey" to "staleValue"))
+
+        setSource(null)
+        handler!!.setContentInfo(mapOf("orphan" to "x"))
+        assertTrue(contentInfoCalls().none { it.containsKey("orphan") })
+        sourcechange(null)
+
+        val sourceC = source(typedSource("c.m3u8"))
+        setSource(sourceC)
+        sourcechange(sourceC)
+        clearInvocations(videoAnalytics)
+        play()
+        assertTrue(contentInfoCalls().none { it.containsKey("orphan") })
+        assertTrue(contentInfoCalls().none { it.containsKey("staleKey") })
+    }
+
+    @Test
+    fun appConfiguredEncodingType_isNotOverridden() {
+        createHandler()
+        sourcechange()
+        play()
+        val sourceB = source(typedSource("b.mpd", SourceType.DASH))
+        setSource(sourceB)
+        handler!!.setContentInfo(mapOf(CustomConstants.ENCODING_TYPE to "custom"))
+        currentsourcechange(sourceB.sources[0])
+        sourcechange(sourceB)
+        play()
+        assertTrue(contentInfoCalls().any { it[CustomConstants.ENCODING_TYPE] == "custom" })
+        assertTrue(contentInfoCalls().none { it[CustomConstants.ENCODING_TYPE] == "DASH" })
+    }
+
+    @Test
+    fun stopAndStartNewSession_keepsMetadataForSameLoad() {
+        createHandler()
+        sourcechange()
+        play()
+        handler!!.stopAndStartNewSession(mapOf(ConvivaSdkConstants.ASSET_NAME to "New program"))
+        verify(videoAnalytics).setContentInfo(argThat { this[ConvivaSdkConstants.ASSET_NAME] == "New program" })
     }
 }
