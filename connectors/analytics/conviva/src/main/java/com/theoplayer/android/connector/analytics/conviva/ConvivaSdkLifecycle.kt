@@ -5,7 +5,7 @@ import com.conviva.sdk.ConvivaAnalytics
 
 /**
  * The Conviva SDK is a process-wide singleton, shared by all connectors.
- * It is initialised by the first connector, and released when the last one is destroyed.
+ * It is initialized by the first connector, and released when the last one is destroyed.
  */
 internal object ConvivaSdkLifecycle {
     private var users = 0

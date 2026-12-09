@@ -48,7 +48,7 @@ class ConvivaHandlerDestroyTest {
     )
 
     @Test
-    fun `the Conviva SDK is initialised once and released with the last connector`() {
+    fun `the Conviva SDK is initialized once and released with the last connector`() {
         val first = createHandler()
         val second = createHandler()
         conviva.verify({ ConvivaAnalytics.init(any(), any(), anyOrNull<Map<String, Any>>()) }, times(1))
@@ -68,7 +68,7 @@ class ConvivaHandlerDestroyTest {
         verify(adAnalytics[1], times(1)).release()
         conviva.verify({ ConvivaAnalytics.release() }, times(1))
 
-        // A connector created afterwards initialises the SDK again.
+        // A connector created afterwards initializes the SDK again.
         createHandler().destroy()
         conviva.verify({ ConvivaAnalytics.init(any(), any(), anyOrNull<Map<String, Any>>()) }, times(2))
         conviva.verify({ ConvivaAnalytics.release() }, times(2))
