@@ -97,4 +97,10 @@ class LiveUtilsTest {
         assertNull(calculateIsAtLiveEdge(livePlayer(duration = Double.NaN)))
         assertNull(calculateIsAtLiveEdge(livePlayer(seekableEnd = null)))
     }
+
+    @Test
+    fun calculateIsAtLiveEdge_isUnknownWhileTheLivePointOrCurrentTimeIsNotANumber() {
+        assertNull(calculateIsAtLiveEdge(livePlayer(currentTime = 100.0, seekableEnd = Double.NaN)))
+        assertNull(calculateIsAtLiveEdge(livePlayer(currentTime = Double.NaN, seekableEnd = 104.0)))
+    }
 }

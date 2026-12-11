@@ -188,7 +188,11 @@ fun calculateIsAtLiveEdge(player: Player): Boolean? {
     if (calculateStreamType(player) != StreamType.LIVE || seekable.length() == 0) {
         return null
     }
-    return !player.isPaused && seekable.getEnd(seekable.length() - 1) - player.currentTime <= LIVE_EDGE_THRESHOLD
+    val distanceFromLiveEdge = seekable.getEnd(seekable.length() - 1) - player.currentTime
+    if (!distanceFromLiveEdge.isFinite()) {
+        return null
+    }
+    return !player.isPaused && distanceFromLiveEdge <= LIVE_EDGE_THRESHOLD
 }
 
 fun calculateEncodingType(source: TypedSource?): String? {
