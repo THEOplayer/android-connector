@@ -47,15 +47,15 @@ class LiveUtilsTest {
     }
 
     @Test
-    fun calculateLiveLatency_usesPlayerLatencyInWholeMilliseconds() {
-        val player = livePlayer(programDateTime = Date(NOW - 9000), currentLatency = 8.2346)
-        assertEquals(8235L, calculateLiveLatency(player, NOW))
+    fun calculateLiveLatency_isTheWallClockMinusTheProgramDateTime() {
+        val player = livePlayer(programDateTime = Date(NOW - 7500))
+        assertEquals(7500L, calculateLiveLatency(player, NOW))
     }
 
     @Test
-    fun calculateLiveLatency_fallsBackToProgramDateTime() {
-        val player = livePlayer(programDateTime = Date(NOW - 7500))
-        assertEquals(7500L, calculateLiveLatency(player, NOW))
+    fun calculateLiveLatency_ignoresThePlayerLatencyWhichIsNullWhilePaused() {
+        val player = livePlayer(programDateTime = Date(NOW - 9000), currentLatency = 8.2346)
+        assertEquals(9000L, calculateLiveLatency(player, NOW))
     }
 
     @Test

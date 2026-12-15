@@ -174,16 +174,17 @@ internal val supportsLiveMetrics: Boolean by lazy {
     runCatching { ConvivaSdkConstants.PLAYBACK::class.java.getField("LIVE_LATENCY") }.isSuccess
 }
 
-fun calculateLiveLatency(player: Player, now: Long = System.currentTimeMillis()): Long? {
+internal fun calculateLiveLatency(player: Player, now: Long = System.currentTimeMillis()): Long? {
     val programDateTime = player.currentProgramDateTime
     if (calculateStreamType(player) != StreamType.LIVE || programDateTime == null) {
         return null
     }
-    val currentLatency = player.latencyManager.currentLatency
-    return Math.round(if (currentLatency != null) currentLatency * 1000 else (now - programDateTime.time).toDouble())
+    // Conviva defines the latency as wall clock minus the program date time of the frame on screen. The player's
+    // currentLatency is not used: it is null while paused, which would switch methods and make the value jump.
+    return now - programDateTime.time
 }
 
-fun calculateIsAtLiveEdge(player: Player): Boolean? {
+internal fun calculateIsAtLiveEdge(player: Player): Boolean? {
     val seekable = player.seekable
     if (calculateStreamType(player) != StreamType.LIVE || seekable.length() == 0) {
         return null
