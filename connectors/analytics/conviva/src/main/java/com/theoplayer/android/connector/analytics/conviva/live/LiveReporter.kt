@@ -3,6 +3,8 @@ package com.theoplayer.android.connector.analytics.conviva.live
 import com.conviva.sdk.ConvivaSdkConstants
 import com.conviva.sdk.ConvivaVideoAnalytics
 import com.theoplayer.android.api.event.EventListener
+import com.theoplayer.android.api.event.ads.AdBreakEndEvent
+import com.theoplayer.android.api.event.ads.AdsEventTypes
 import com.theoplayer.android.api.event.player.PauseEvent
 import com.theoplayer.android.api.event.player.PlayerEventTypes
 import com.theoplayer.android.api.event.player.PlayingEvent
@@ -32,6 +34,9 @@ class LiveReporter(private val player: Player, private val convivaVideoAnalytics
         }
     }
 
+    // Changes are ignored during a client-side ad break, so re-check once it ends.
+    private val onAdBreakEnd = EventListener<AdBreakEndEvent> { updateLiveEdge(duringAdBreakEnd = true) }
+
     init {
         addEventListeners()
         if (!player.isPaused && player.readyState >= ReadyState.HAVE_FUTURE_DATA) {
@@ -58,9 +63,9 @@ class LiveReporter(private val player: Player, private val convivaVideoAnalytics
         return calculateAdType(adBreak) == ConvivaSdkConstants.AdType.CLIENT_SIDE
     }
 
-    private fun updateLiveEdge() {
+    private fun updateLiveEdge(duringAdBreakEnd: Boolean = false) {
         val value = calculateIsAtLiveEdge(player) ?: return
-        if (value == isAtLiveEdge || isInClientSideAdBreak()) {
+        if (value == isAtLiveEdge || (!duringAdBreakEnd && isInClientSideAdBreak())) {
             return
         }
         isAtLiveEdge = value
@@ -71,12 +76,14 @@ class LiveReporter(private val player: Player, private val convivaVideoAnalytics
         player.addEventListener(PlayerEventTypes.PAUSE, onPause)
         player.addEventListener(PlayerEventTypes.PLAYING, onPlaying)
         player.addEventListener(PlayerEventTypes.SEEKED, onSeeked)
+        player.ads.addEventListener(AdsEventTypes.AD_BREAK_END, onAdBreakEnd)
     }
 
     private fun removeEventListeners() {
         player.removeEventListener(PlayerEventTypes.PAUSE, onPause)
         player.removeEventListener(PlayerEventTypes.PLAYING, onPlaying)
         player.removeEventListener(PlayerEventTypes.SEEKED, onSeeked)
+        player.ads.removeEventListener(AdsEventTypes.AD_BREAK_END, onAdBreakEnd)
     }
 
     fun destroy() {

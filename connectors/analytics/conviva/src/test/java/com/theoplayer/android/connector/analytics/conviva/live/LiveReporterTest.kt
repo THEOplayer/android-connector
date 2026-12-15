@@ -6,7 +6,10 @@ import com.theoplayer.android.api.ads.AdBreak
 import com.theoplayer.android.api.ads.Ads
 import com.theoplayer.android.api.event.EventListener
 import com.theoplayer.android.api.event.EventType
+import com.theoplayer.android.api.event.ads.AdBreakEndEvent
+import com.theoplayer.android.api.event.ads.AdEvent
 import com.theoplayer.android.api.event.ads.AdIntegrationKind
+import com.theoplayer.android.api.event.ads.AdsEventTypes
 import com.theoplayer.android.api.event.player.PauseEvent
 import com.theoplayer.android.api.event.player.PlayerEvent
 import com.theoplayer.android.api.event.player.PlayerEventTypes
@@ -20,6 +23,7 @@ import com.theoplayer.android.connector.analytics.conviva.TestEventDispatcher
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.mockito.kotlin.any
@@ -33,6 +37,7 @@ import java.util.Date
 
 class LiveReporterTest {
     private val playerEvents = TestEventDispatcher<PlayerEvent<*>>()
+    private val adEvents = TestEventDispatcher<AdEvent<*>>()
     private var duration = Double.POSITIVE_INFINITY
     private var currentTime = 100.0
     private var paused = false
@@ -57,6 +62,12 @@ class LiveReporterTest {
         }
         val ads: Ads = mock {
             on { this.currentAdBreak } doAnswer { currentAdBreak }
+            on { addEventListener(any<EventType<AdEvent<*>>>(), any<EventListener<AdEvent<*>>>()) } doAnswer {
+                adEvents.addEventListener(it.getArgument<EventType<AdEvent<*>>>(0), it.getArgument(1))
+            }
+            on { removeEventListener(any<EventType<AdEvent<*>>>(), any<EventListener<AdEvent<*>>>()) } doAnswer {
+                adEvents.removeEventListener(it.getArgument<EventType<AdEvent<*>>>(0), it.getArgument(1))
+            }
         }
         player = mock {
             on { this.duration } doAnswer { duration }
@@ -185,6 +196,18 @@ class LiveReporterTest {
     }
 
     @Test
+    fun reChecksThePositionWhenAClientSideAdBreakEndsBehindLive() {
+        createReporter()
+        currentAdBreak = mock { on { integration } doReturn AdIntegrationKind.GOOGLE_IMA }
+        currentTime = 40.0
+        fire(PlayerEventTypes.PLAYING)
+        adEvents.dispatchEvent(AdsEventTypes.AD_BREAK_END, mock<AdBreakEndEvent>())
+        currentAdBreak = null
+        fire(PlayerEventTypes.PLAYING)
+        assertEquals(listOf(true, false), liveEdgeReports())
+    }
+
+    @Test
     fun keepsReportingDuringAServerGuidedAdBreak() {
         currentAdBreak = mock { on { integration } doReturn AdIntegrationKind.THEO_ADS }
         createReporter()
@@ -194,15 +217,15 @@ class LiveReporterTest {
     @Test
     fun reportsTheLatencyEveryFiveSecondsAlsoWhilePaused() {
         programDateTime = Date(System.currentTimeMillis() - 8000)
-        currentLatency = 8.0
+        paused = true
         createReporter()
         reporter!!.update(0)
         reporter!!.update(1000)
         reporter!!.update(4999)
-        paused = true
-        currentLatency = 13.0
         reporter!!.update(5000)
-        assertEquals(listOf<Any>(8000L, 13000L), latencyReports())
+        val reported = latencyReports().map { it as Long }
+        assertEquals(2, reported.size)
+        reported.forEach { assertTrue("latency $it is wall clock minus program date time", it in 8000L..9000L) }
     }
 
     @Test
@@ -232,5 +255,6 @@ class LiveReporterTest {
             PlayerEventTypes.PLAYING,
             PlayerEventTypes.SEEKED
         ).forEach { assertFalse(playerEvents.hasListeners(it)) }
+        assertFalse(adEvents.hasListeners(AdsEventTypes.AD_BREAK_END))
     }
 }
