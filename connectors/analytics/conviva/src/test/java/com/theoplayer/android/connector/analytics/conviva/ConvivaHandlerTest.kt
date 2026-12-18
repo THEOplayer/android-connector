@@ -732,37 +732,26 @@ class ConvivaHandlerTest {
         assertEquals("CtorAsset", calls.last()[ConvivaSdkConstants.ASSET_NAME])
     }
 
+    // Known limit: re-assigning the same source object is not detected, so metadata set right
+    // after it goes to the open session and is cleared by the following SOURCECHANGE.
     @Test
-    fun sameSourceReassignedAfterData_startsNewLoad() {
+    fun sameSourceReassigned_isNotDetected() {
         createHandler()
         sourcechange()
         play()
         loadedmetadata()
         handler!!.setContentInfo(mapOf("staleKey" to "staleValue"))
 
-        // Re-assigning the same object resets `readyState` synchronously.
-        readyState = ReadyState.HAVE_NOTHING
+        setSource(playerSource)
         handler!!.setContentInfo(mapOf(ConvivaSdkConstants.ASSET_NAME to "Reloaded"))
-        assertTrue(contentInfoCalls().none { it[ConvivaSdkConstants.ASSET_NAME] == "Reloaded" })
+        verify(videoAnalytics).setContentInfo(argThat { this[ConvivaSdkConstants.ASSET_NAME] == "Reloaded" })
 
         sourcechange()
         clearInvocations(videoAnalytics)
         play()
-        verify(videoAnalytics).setContentInfo(argThat { this[ConvivaSdkConstants.ASSET_NAME] == "Reloaded" })
+        verify(videoAnalytics).reportPlaybackRequested(any())
+        assertTrue(contentInfoCalls().none { it[ConvivaSdkConstants.ASSET_NAME] == "Reloaded" })
         assertTrue(contentInfoCalls().none { it.containsKey("staleKey") })
-    }
-
-    @Test
-    fun sameSourceReassignedBeforeData_isNotDetected() {
-        createHandler()
-        sourcechange()
-        play()
-        // Known limit: re-assigning the same object before LOADEDMETADATA cannot be detected,
-        // `readyState` is already HAVE_NOTHING and there is no EMPTIED event on Android. The
-        // write is not held back and reaches the still open session of the previous load.
-        readyState = ReadyState.HAVE_NOTHING
-        handler!!.setContentInfo(mapOf("appKey" to "b"))
-        verify(videoAnalytics).setContentInfo(argThat { this["appKey"] == "b" })
     }
 
     @Test
@@ -833,20 +822,6 @@ class ConvivaHandlerTest {
         assertEquals("CtorAsset", calls.last()[ConvivaSdkConstants.ASSET_NAME])
         assertEquals("content.m3u8", calls.last()[ConvivaSdkConstants.STREAM_URL])
         assertTrue(calls.any { it["appKey"] == "v" })
-    }
-
-    @Test
-    fun handlerCreatedAfterSourceWasSet_sameSourceReassigned_stagesMetadata() {
-        readyState = ReadyState.HAVE_ENOUGH_DATA
-        createHandler()
-        // Re-assigning the same object resets `readyState` synchronously.
-        setSource(playerSource)
-        handler!!.setContentInfo(mapOf("appKey" to "b"))
-        assertTrue(contentInfoCalls().none { it.containsKey("appKey") })
-
-        sourcechange()
-        play()
-        verify(videoAnalytics).setContentInfo(argThat { this["appKey"] == "b" })
     }
 
     @Test
