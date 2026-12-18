@@ -168,6 +168,34 @@ fun calculateStreamType(player: Player): StreamType? {
     }
 }
 
+private const val LIVE_EDGE_THRESHOLD = 10.0
+
+internal val supportsLiveMetrics: Boolean by lazy {
+    runCatching { ConvivaSdkConstants.PLAYBACK::class.java.getField("LIVE_LATENCY") }.isSuccess
+}
+
+internal fun calculateLiveLatency(player: Player, now: Long = System.currentTimeMillis()): Long? {
+    val programDateTime = player.currentProgramDateTime
+    if (calculateStreamType(player) != StreamType.LIVE || programDateTime == null) {
+        return null
+    }
+    // Conviva defines the latency as wall clock minus the program date time of the frame on screen. The player's
+    // currentLatency is not used: it is null while paused, which would switch methods and make the value jump.
+    return now - programDateTime.time
+}
+
+internal fun calculateIsAtLiveEdge(player: Player): Boolean? {
+    val seekable = player.seekable
+    if (calculateStreamType(player) != StreamType.LIVE || seekable.length() == 0) {
+        return null
+    }
+    val distanceFromLiveEdge = seekable.getEnd(seekable.length() - 1) - player.currentTime
+    if (!distanceFromLiveEdge.isFinite()) {
+        return null
+    }
+    return !player.isPaused && distanceFromLiveEdge <= LIVE_EDGE_THRESHOLD
+}
+
 fun calculateEncodingType(source: TypedSource?): String? {
     return when (source?.type) {
         SourceType.DASH -> "DASH"
