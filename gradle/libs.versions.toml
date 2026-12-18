@@ -19,7 +19,7 @@ androidxComposeBom = "2026.06.00"
 androidxLifecycle = "2.5.1"
 androidxMedia = "1.8.0"
 kotlinxCoroutines = "1.11.0"
-theoplayer = { strictly = "[11.0.0, 12.0.0)", prefer = "11.17.0" }
+theoplayer = { strictly = "[11.0.0, 12.0.0)", prefer = "11.18.0" }
 # Minimum supported THEOplayer version.
 # Must match the lower version bound of the "theoplayer" version above.
 theoplayerMin = "11.0.0"
@@ -34,7 +34,7 @@ androidxEspresso = "3.7.0"
 androidxTestCore = "1.7.0"
 androidxTestExt = "1.3.0"
 robolectric = "4.16.1"
-conviva = "4.0.51"
+conviva = "4.1.0"
 nielsen = "9.2.0.0"
 comscore = "6.14.0"
 yospace = { strictly = "[3.10.0, 4.0)", prefer = "3.11.2" }

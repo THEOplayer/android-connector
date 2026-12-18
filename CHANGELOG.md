@@ -17,6 +17,8 @@
 
 ### Conviva
 
+* 🚀 Updated the Conviva SDK to 4.1.0.
+* 🚀 Added reporting of the `LIVE_LATENCY` and `IS_AT_LIVE_EDGE` playback metrics for live streams.
 * 🐛 Fixed an issue where the duration of a Google IMA pre-roll ad was reported to Conviva as the content length. ([#122](https://github.com/THEOplayer/android-connector/pull/122))
 * 🐛 Fixed an issue where a playback failure during an ad was reported to Conviva with the ad duration as the content length. ([#122](https://github.com/THEOplayer/android-connector/pull/122))
 * 🐛 Fixed an issue where ad breaks that failed before any ad started were reported to Conviva without an ad position, and failed OptiView Ads breaks were reported as Client Side. ([#121](https://github.com/THEOplayer/android-connector/pull/121))
