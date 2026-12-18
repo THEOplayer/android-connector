@@ -22,6 +22,7 @@ import com.theoplayer.android.api.event.player.PlayerEventTypes
 import com.theoplayer.android.api.event.player.TimeUpdateEvent
 import com.theoplayer.android.api.network.Network
 import com.theoplayer.android.api.player.Player
+import com.theoplayer.android.api.player.ReadyState
 import com.theoplayer.android.api.player.theolive.TheoLive
 import com.theoplayer.android.api.ads.theoads.theoAds
 import com.theoplayer.android.api.source.SourceDescription
@@ -95,6 +96,7 @@ class ConvivaHandlerTest {
             on { this.theoLive } doReturn theoLive
             on { this.abr } doReturn abr
             on { this.source } doReturn source
+            on { readyState } doReturn ReadyState.HAVE_NOTHING
             on { src } doReturn "content.m3u8"
         }
         whenever(player.duration).thenAnswer { duration }
