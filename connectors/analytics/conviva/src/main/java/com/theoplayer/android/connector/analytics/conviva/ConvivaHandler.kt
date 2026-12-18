@@ -71,7 +71,6 @@ class ConvivaHandler(
     // The connector can be attached after the source was already set; adopt the load already in
     // flight so its metadata is not mistaken for pending.
     private var currentSource: SourceDescription? = player.source
-    private var hasDataSinceSourceChange: Boolean = player.readyState >= ReadyState.HAVE_METADATA
 
     // Attached while the adopted load's own SOURCECHANGE is still queued: that event must not
     // reset the metadata bags that were already written for it.
@@ -103,7 +102,6 @@ class ConvivaHandler(
     private val onSegmentNotFound: EventListener<SegmentNotFoundEvent>
     private val onCurrentSourceChange: EventListener<CurrentSourceChangeEvent>
     private val onSourceChange: EventListener<SourceChangeEvent>
-    private val onLoadedMetadata: EventListener<LoadedMetadataEvent>
     private val onEnded: EventListener<EndedEvent>
     private val onDurationChange: EventListener<DurationChangeEvent>
     private val onTimeUpdate: EventListener<TimeUpdateEvent>
@@ -220,7 +218,6 @@ class ConvivaHandler(
                 return@EventListener
             }
             currentSource = event.source
-            hasDataSinceSourceChange = false
             // Move the metadata held back for the new load into the current one, unless a newer
             // source was assigned in between and superseded it. On `source = null` there is no new
             // load to promote to: drop the staged bags along with the current app metadata.
@@ -244,11 +241,6 @@ class ConvivaHandler(
             encodingType?.let {
                 updateContentInfo(mutableMapOf(CustomConstants.ENCODING_TYPE to encodingType))
             }
-        }
-
-        onLoadedMetadata = EventListener<LoadedMetadataEvent> {
-            hasDataSinceSourceChange = true
-            awaitingInitialSourceChange = false
         }
 
         onEnded = EventListener<EndedEvent> {
@@ -344,11 +336,8 @@ class ConvivaHandler(
     }
 
     private fun isSourceChangePending(): Boolean {
-        // Right after the setter `player.source` already returns the newly assigned source
-        // (measured on 11.17.1); its `readyState` reset to HAVE_NOTHING also catches a same-object
-        // re-assignment once the load had data (there is no EMPTIED event on Android).
-        return player.source !== currentSource ||
-                (player.readyState == ReadyState.HAVE_NOTHING && hasDataSinceSourceChange)
+        // The setter updates `player.source` synchronously; `sourcechange` follows later.
+        return player.source !== currentSource
     }
 
     private fun resetUpcomingMetadataIfSuperseded() {
@@ -426,7 +415,6 @@ class ConvivaHandler(
         player.addEventListener(PlayerEventTypes.SEGMENTNOTFOUND, onSegmentNotFound)
         player.addEventListener(PlayerEventTypes.SOURCECHANGE, onSourceChange)
         player.addEventListener(PlayerEventTypes.CURRENTSOURCECHANGE, onCurrentSourceChange)
-        player.addEventListener(PlayerEventTypes.LOADEDMETADATA, onLoadedMetadata)
         player.addEventListener(PlayerEventTypes.ENDED, onEnded)
         player.addEventListener(PlayerEventTypes.DURATIONCHANGE, onDurationChange)
         player.addEventListener(PlayerEventTypes.TIMEUPDATE, onTimeUpdate)
@@ -472,7 +460,6 @@ class ConvivaHandler(
         player.removeEventListener(PlayerEventTypes.SEGMENTNOTFOUND, onSegmentNotFound)
         player.removeEventListener(PlayerEventTypes.SOURCECHANGE, onSourceChange)
         player.removeEventListener(PlayerEventTypes.CURRENTSOURCECHANGE, onCurrentSourceChange)
-        player.removeEventListener(PlayerEventTypes.LOADEDMETADATA, onLoadedMetadata)
         player.removeEventListener(PlayerEventTypes.ENDED, onEnded)
         player.removeEventListener(PlayerEventTypes.DURATIONCHANGE, onDurationChange)
         player.removeEventListener(PlayerEventTypes.TIMEUPDATE, onTimeUpdate)
@@ -695,7 +682,6 @@ class ConvivaHandler(
         upcomingAppMetadata = mapOf()
         upcomingSource = null
         currentSource = null
-        hasDataSinceSourceChange = false
         convivaAdAnalytics.release()
         convivaVideoAnalytics.release()
         ConvivaSdkLifecycle.release()
