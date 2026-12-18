@@ -680,10 +680,11 @@ class ConvivaHandlerTest {
     fun handlerCreatedWhileInitialSourceChangePending_supersededSourceDropsIt() {
         createHandler()
         handler!!.setContentInfo(mapOf("appKey" to "x"))
+        val adoptedSource = playerSource
         val sourceY = source(typedSource("y.m3u8", SourceType.HLS))
         setSource(sourceY)
         // The adopted source's queued event arrives after Y was already assigned and is skipped.
-        sourcechange(playerSource)
+        sourcechange(adoptedSource)
         currentsourcechange(sourceY.sources[0])
         sourcechange(sourceY)
         clearInvocations(videoAnalytics)
