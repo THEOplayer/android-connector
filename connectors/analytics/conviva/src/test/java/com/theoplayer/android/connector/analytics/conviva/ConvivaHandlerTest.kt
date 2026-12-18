@@ -248,7 +248,7 @@ class ConvivaHandlerTest {
         on { this.bandwidth } doReturn bandwidth
     }
 
-    private fun <Q : Quality> track(enabled: Boolean, quality: Q): MediaTrack<Q> = mock {
+    private fun <Q : Quality> track(enabled: Boolean, quality: Q?): MediaTrack<Q> = mock {
         on { isEnabled } doReturn enabled
         on { activeQuality } doReturn quality
     }
@@ -569,10 +569,11 @@ class ConvivaHandlerTest {
     }
 
     @Test
-    fun audioOnlyBeforeEnoughData_reportsNoBitrate() {
+    fun enabledVideoTrackWithoutQuality_reportsNoBitrate() {
         createHandler()
+        videoTracks = FakeTrackList(listOf(track<VideoQuality>(true, null)))
         audioTracks = FakeTrackList(listOf(track(true, audioQuality(139139))))
-        readyState = ReadyState.HAVE_METADATA
+        readyState = ReadyState.HAVE_ENOUGH_DATA
         handler!!.onUpdate()
         verify(videoAnalytics, never()).reportPlaybackMetric(eq(ConvivaSdkConstants.PLAYBACK.BITRATE), any())
     }
