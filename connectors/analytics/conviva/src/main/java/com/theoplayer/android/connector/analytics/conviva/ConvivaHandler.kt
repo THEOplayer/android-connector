@@ -545,7 +545,7 @@ class ConvivaHandler(
             return false
         }
         val adBreak = ads.currentAdBreak ?: return true
-        return calculateAdType(adBreak) == ConvivaSdkConstants.AdType.CLIENT_SIDE
+        return calculateAdType(adBreak) != ConvivaSdkConstants.AdType.SERVER_SIDE
     }
 
     private fun hasKnownContentDuration(): Boolean {
