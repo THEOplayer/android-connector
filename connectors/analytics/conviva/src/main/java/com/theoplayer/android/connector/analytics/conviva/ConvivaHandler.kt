@@ -515,19 +515,19 @@ class ConvivaHandler(
             player.videoWidth,
             player.videoHeight
         )
-        val videoQuality = player.videoTracks.firstOrNull { it.isEnabled }?.activeQuality
-        // Before HAVE_FUTURE_DATA the active audio quality may be the initial pick, not what
-        // actually plays.
-        val audioQuality = player.audioTracks.firstOrNull { it.isEnabled }?.activeQuality
-            ?.takeIf { player.readyState >= ReadyState.HAVE_FUTURE_DATA }
-        (videoQuality ?: audioQuality)?.let { quality ->
+        // With an enabled video track only its quality counts; the audio quality is used only
+        // when no video track is enabled (audio-only stream or disabled video track).
+        val videoTrack = player.videoTracks.firstOrNull { it.isEnabled }
+        val quality = videoTrack?.activeQuality
+            ?: if (videoTrack == null) player.audioTracks.firstOrNull { it.isEnabled }?.activeQuality else null
+        quality?.let {
             // Report current bitrate value; Int (kbps)
             convivaVideoAnalytics.reportPlaybackMetric(
                 ConvivaSdkConstants.PLAYBACK.BITRATE,
-                (quality.bandwidth / 1000.0).roundToInt()
+                (it.bandwidth / 1000.0).roundToInt()
             )
         }
-        videoQuality?.let {
+        videoTrack?.activeQuality?.let {
             // Report current framerate; Int
             convivaVideoAnalytics.reportPlaybackMetric(
                 ConvivaSdkConstants.PLAYBACK.RENDERED_FRAMERATE,
