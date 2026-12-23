@@ -22,11 +22,11 @@
 * 🐛 Fixed an issue where the duration of a Google IMA pre-roll ad was reported to Conviva as the content length. ([#122](https://github.com/THEOplayer/android-connector/pull/122))
 * 🐛 Fixed an issue where a playback failure during an ad was reported to Conviva with the ad duration as the content length. ([#122](https://github.com/THEOplayer/android-connector/pull/122))
 * 🐛 Fixed an issue where ad breaks that failed before any ad started were reported to Conviva without an ad position, and failed OptiView Ads breaks were reported as Client Side. ([#121](https://github.com/THEOplayer/android-connector/pull/121))
-* 🐛 Fixed an issue where a stream URL set with `setContentInfo` or in the connector's metadata was replaced by the player's source URL.
-* 🐛 Fixed an issue where no bitrate was reported to Conviva for audio-only DASH streams or while the video track was disabled.
-* 🐛 Fixed an issue where bitrate values reported to Conviva were truncated instead of rounded to the nearest kbps.
-* 🐛 Fixed an issue where content metadata set right after setting a source, or in a source change listener added before the connector, was reported for the previous source and then discarded.
-* 🐛 Fixed an issue where destroying one Conviva connector stopped Conviva reporting for all other players in the app. The Conviva SDK is now released only when the last connector is destroyed.
+* 🐛 Fixed an issue where a stream URL set with `setContentInfo` or in the connector's metadata was replaced by the player's source URL. ([#126](https://github.com/THEOplayer/android-connector/pull/126))
+* 🐛 Fixed an issue where no bitrate was reported to Conviva for audio-only DASH streams or while the video track was disabled. ([#126](https://github.com/THEOplayer/android-connector/pull/126))
+* 🐛 Fixed an issue where bitrate values reported to Conviva were truncated instead of rounded to the nearest kbps. ([#126](https://github.com/THEOplayer/android-connector/pull/126))
+* 🐛 Fixed an issue where content metadata set right after setting a source, or in a source change listener added before the connector, was reported for the previous source and then discarded. ([#126](https://github.com/THEOplayer/android-connector/pull/126))
+* 🐛 Fixed an issue where destroying one Conviva connector stopped Conviva reporting for all other players in the app. The Conviva SDK is now released only when the last connector is destroyed. ([#126](https://github.com/THEOplayer/android-connector/pull/126))
 
 ### MediaSession
 
